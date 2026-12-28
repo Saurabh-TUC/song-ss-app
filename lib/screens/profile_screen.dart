@@ -19,22 +19,13 @@ class ProfileScreen extends StatelessWidget {
       children: [
         Row(
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: cs.primary,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Center(
-                child: Text(
-                  'S',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    color: cs.onPrimary,
-                  ),
-                ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.asset(
+                'assets/images/app_icon.png',
+                width: 56,
+                height: 56,
+                fit: BoxFit.cover,
               ),
             ),
             const SizedBox(width: 14),
@@ -185,9 +176,9 @@ class ProfileScreen extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
             subtitle: Text(
-              controller.youtubeService.hasApiKey
-                  ? '${controller.syncedYouTubeTracks.length} live tracks synced (1950–2026)'
-                  : 'Connect YouTube Data API v3 key for live updates',
+              controller.syncedYouTubeTracks.isNotEmpty
+                  ? '${controller.syncedYouTubeTracks.length} live tracks synced (${controller.lastSyncSource ?? "Live"})'
+                  : 'Ready — no API key needed (YouTube key optional)',
             ),
             trailing: FilledButton.tonal(
               onPressed: () => showYouTubeSyncSheet(context, controller),

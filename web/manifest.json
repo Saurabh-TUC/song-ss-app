@@ -3,9 +3,9 @@
     "short_name": "Song.ss",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0C1111",
-    "theme_color": "#10B981",
-    "description": "Song.ss — Music, Lyrics, Radio & Podcasts.",
+    "background_color": "#1B2134",
+    "theme_color": "#1B2134",
+    "description": "Song.ss \u2014 Music, Lyrics, Radio & Podcasts.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

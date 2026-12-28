@@ -127,9 +127,11 @@ class NowPlayingSheet extends StatelessWidget {
                                     padding: const EdgeInsets.all(14),
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.circular(28),
-                                      child: track.thumbnailUrl != null
+                                      child: controller.artworkForTrack(track) !=
+                                              null
                                           ? Image.network(
-                                              track.thumbnailUrl!,
+                                              controller
+                                                  .artworkForTrack(track)!,
                                               fit: BoxFit.cover,
                                               errorBuilder: (_, _, _) =>
                                                   Image.asset(
@@ -181,7 +183,11 @@ class NowPlayingSheet extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    'Audio preview playing · Tap YT for full official song',
+                                    controller.isLoadingAudio
+                                        ? 'Loading real song audio...'
+                                        : controller.isPlayingRealStream
+                                            ? 'Studio audio preview · Tap YT for full song'
+                                            : 'Offline preview · Tap YT for full official song',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

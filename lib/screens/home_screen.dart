@@ -37,15 +37,14 @@ class HomeScreen extends StatelessWidget {
         // Brand Header
         Row(
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: cs.primary,
-                borderRadius: BorderRadius.circular(12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Image.asset(
+                'assets/images/app_icon.png',
+                width: 40,
+                height: 40,
+                fit: BoxFit.cover,
               ),
-              child: Icon(Icons.graphic_eq_rounded,
-                  color: cs.onPrimary, size: 22),
             ),
             const SizedBox(width: 10),
             Expanded(

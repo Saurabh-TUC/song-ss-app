@@ -57,9 +57,9 @@ class MiniPlayer extends StatelessWidget {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(10),
-                        child: track.thumbnailUrl != null
+                        child: controller.artworkForTrack(track) != null
                             ? Image.network(
-                                track.thumbnailUrl!,
+                                controller.artworkForTrack(track)!,
                                 width: 42,
                                 height: 42,
                                 fit: BoxFit.cover,

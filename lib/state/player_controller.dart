@@ -6,25 +6,39 @@ import 'package:material_ui/material_ui.dart';
 import '../data/seed_catalog.dart';
 import '../models/music_models.dart';
 import '../services/audio_playback_service.dart';
+import '../services/itunes_music_service.dart';
 import '../services/youtube_music_service.dart';
 
 /// Central reactive controller for Song.ss playback, 1950–2026 catalog,
-/// real audio output (`audioplayers`), live YouTube Data API v3 sync,
-/// library, queue, equalizer, caller tunes, sleep timer, search, and stats.
+/// real unique per-song studio audio (`ItunesMusicService` + `audioplayers`),
+/// optional official YouTube Data API v3 sync, library, queue, EQ, caller tunes,
+/// sleep timer, search, and listening stats.
 class PlayerController extends ChangeNotifier {
   PlayerController({
     YouTubeMusicService? youtubeService,
+    ItunesMusicService? itunesService,
     AudioPlaybackService? audioService,
+    this.resolveStreamsOnline = true,
   })  : youtubeService = youtubeService ?? YouTubeMusicService(),
+        itunesService = itunesService ?? ItunesMusicService(),
         audioService = audioService ?? AudioPlaybackService(),
         _playlists = createSeedPlaylists(),
         _queue = kSeedTracks.map((t) => t.id).toList();
 
   final YouTubeMusicService youtubeService;
+  final ItunesMusicService itunesService;
   final AudioPlaybackService audioService;
+  final bool resolveStreamsOnline;
   final Random _random = Random();
   Timer? _playbackTimer;
   double volume = 0.85;
+  int _playbackRequestId = 0;
+
+  // Per-track dynamic studio preview & artwork cache
+  final Map<String, String> _previewUrlCache = {};
+  final Map<String, String> _artworkUrlCache = {};
+  bool isLoadingAudio = false;
+  bool isPlayingRealStream = false;
 
   // Navigation & filters
   int selectedTab = 0;
@@ -41,12 +55,13 @@ class PlayerController extends ChangeNotifier {
   LibraryFilter libraryFilter = LibraryFilter.playlists;
   LikedSortMode likedSortMode = LikedSortMode.recent;
 
-  // Live YouTube & YouTube Music sync state
-  final List<Track> _syncedYouTubeTracks = [];
+  // Live Music & YouTube sync state
+  final List<Track> _syncedTracks = [];
   bool isSyncingYouTube = false;
   String? lastSyncError;
   DateTime? lastSyncedAt;
   String? lastSyncQuery;
+  String? lastSyncSource;
   String? nextYouTubePageToken;
 
   // Playback state
@@ -93,10 +108,10 @@ class PlayerController extends ChangeNotifier {
 
   List<String> get queue => List.unmodifiable(_queue);
   List<UserPlaylist> get playlists => List.unmodifiable(_playlists);
-  List<Track> get syncedYouTubeTracks => List.unmodifiable(_syncedYouTubeTracks);
+  List<Track> get syncedYouTubeTracks => List.unmodifiable(_syncedTracks);
 
-  /// Full combined catalog: live-synced YouTube tracks first + curated 1950–2026 seed tracks.
-  List<Track> get allTracks => [..._syncedYouTubeTracks, ...kSeedTracks];
+  /// Full combined catalog: live-synced tracks first + curated 1950–2026 seed tracks.
+  List<Track> get allTracks => [..._syncedTracks, ...kSeedTracks];
 
   Track get currentTrack => trackById(currentTrackId);
 
@@ -105,6 +120,16 @@ class PlayerController extends ChangeNotifier {
       (t) => t.id == id,
       orElse: () => kSeedTracks.first,
     );
+  }
+
+  /// Returns the best remote artwork URL (API or dynamically resolved 600px cover) if available.
+  String? artworkForTrack(Track track) {
+    return _artworkUrlCache[track.id] ?? track.thumbnailUrl;
+  }
+
+  /// Returns cached or embedded real studio preview URL for [track], if known.
+  String? previewUrlForTrack(Track track) {
+    return _previewUrlCache[track.id] ?? track.previewUrl;
   }
 
   List<Track> get filteredCatalog {
@@ -189,9 +214,11 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Syncs live Hindi, Haryanvi, or Bhojpuri tracks (1950–present) from the
-  /// official YouTube Data API v3, deduplicating by video ID.
-  Future<int> syncFromYouTube({
+  /// Smart live sync:
+  /// - Uses official **YouTube Data API v3** when an API key is provided.
+  /// - Automatically falls back to **Apple's public iTunes Search API** (no key required!)
+  ///   so users never see a "Missing API key" error and receive real playable studio audio.
+  Future<({int added, String source})> syncLiveMusic({
     String? language,
     String? decade,
     String keyword = '',
@@ -202,34 +229,86 @@ class PlayerController extends ChangeNotifier {
     lastSyncError = null;
     notifyListeners();
 
-    try {
-      final result = await youtubeService.searchMusic(
-        language: language ?? selectedLanguage,
-        decade: decade ?? selectedDecade,
-        keyword: keyword,
-        order: order,
-        pageToken: loadMore ? nextYouTubePageToken : null,
-      );
+    final lang = language ?? selectedLanguage;
+    final era = decade ?? selectedDecade;
 
-      final existingIds = _syncedYouTubeTracks.map((t) => t.id).toSet();
-      var added = 0;
-      for (final track in result.tracks) {
-        if (existingIds.add(track.id)) {
-          _syncedYouTubeTracks.insert(0, track);
-          added++;
-        }
+    try {
+      if (youtubeService.hasApiKey) {
+        final result = await youtubeService.searchMusic(
+          language: lang,
+          decade: era,
+          keyword: keyword,
+          order: order,
+          pageToken: loadMore ? nextYouTubePageToken : null,
+        );
+        final added = _mergeSyncedTracks(result.tracks);
+        lastSyncedAt = result.syncedAt;
+        lastSyncQuery = result.queryUsed;
+        lastSyncSource = 'YouTube Data API v3';
+        nextYouTubePageToken = result.nextPageToken;
+        return (added: added, source: 'YouTube Data API v3');
       }
-      lastSyncedAt = result.syncedAt;
-      lastSyncQuery = result.queryUsed;
-      nextYouTubePageToken = result.nextPageToken;
-      return added;
+
+      // Zero-key live catalog sync with REAL playable studio audio & artwork!
+      final songs = await itunesService.searchSongs(
+        language: lang,
+        decade: era,
+        keyword: keyword,
+        limit: 25,
+      );
+      final added = _mergeSyncedTracks(songs);
+      lastSyncedAt = DateTime.now();
+      lastSyncQuery = '$lang · $era ${keyword.trim()}'.trim();
+      lastSyncSource = 'Live Studio Catalog';
+      nextYouTubePageToken = null;
+      return (added: added, source: 'Live Studio Catalog');
     } catch (e) {
-      lastSyncError = e.toString().replaceFirst('Exception: ', '');
-      rethrow;
+      final clean = e
+          .toString()
+          .replaceFirst('Bad state: ', '')
+          .replaceFirst('Exception: ', '');
+      lastSyncError = clean;
+      throw Exception(clean);
     } finally {
       isSyncingYouTube = false;
       notifyListeners();
     }
+  }
+
+  /// Backward-compatible alias for YouTube sync callers.
+  Future<int> syncFromYouTube({
+    String? language,
+    String? decade,
+    String keyword = '',
+    String order = 'date',
+    bool loadMore = false,
+  }) async {
+    final res = await syncLiveMusic(
+      language: language,
+      decade: decade,
+      keyword: keyword,
+      order: order,
+      loadMore: loadMore,
+    );
+    return res.added;
+  }
+
+  int _mergeSyncedTracks(List<Track> incoming) {
+    final existingIds = _syncedTracks.map((t) => t.id).toSet();
+    var added = 0;
+    for (final track in incoming) {
+      if (track.previewUrl != null) {
+        _previewUrlCache[track.id] = track.previewUrl!;
+      }
+      if (track.thumbnailUrl != null) {
+        _artworkUrlCache[track.id] = track.thumbnailUrl!;
+      }
+      if (existingIds.add(track.id)) {
+        _syncedTracks.insert(0, track);
+        added++;
+      }
+    }
+    return added;
   }
 
   void setTab(int index) {
@@ -278,8 +357,12 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Plays [trackId], immediately canceling any previous audio stream,
+  /// resolving that EXACT song's real studio preview URL online (with cache),
+  /// and falling back to the track's bundled WAV preview if offline.
   void playTrack(String trackId, {RadioStation? station}) {
-    if (currentTrackId != trackId) {
+    final changedTrack = currentTrackId != trackId;
+    if (changedTrack) {
       currentTrackId = trackId;
       currentPositionSeconds = 0;
       tracksPlayedCount++;
@@ -291,14 +374,79 @@ class PlayerController extends ChangeNotifier {
     activeStation = station;
     isPlaying = true;
     _startTimer();
-    unawaited(
-      audioService.playAsset(
-        currentTrack.audioAssetPath,
+
+    final reqId = ++_playbackRequestId;
+    final track = currentTrack;
+    final knownUrl = previewUrlForTrack(track);
+
+    if (knownUrl != null) {
+      isLoadingAudio = false;
+      isPlayingRealStream = true;
+      unawaited(
+        audioService.playTrackSource(
+          url: knownUrl,
+          fallbackAsset: track.audioAssetPath,
+          volume: volume,
+          speed: playbackSpeed,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+
+    if (!resolveStreamsOnline) {
+      isLoadingAudio = false;
+      isPlayingRealStream = false;
+      unawaited(
+        audioService.playTrackSource(
+          url: null,
+          fallbackAsset: track.audioAssetPath,
+          volume: volume,
+          speed: playbackSpeed,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+
+    // Stop previous track cleanly while fetching this exact song's real studio audio!
+    isLoadingAudio = true;
+    isPlayingRealStream = false;
+    unawaited(audioService.stop());
+    notifyListeners();
+
+    unawaited(_resolveAndPlayTrack(reqId, track));
+  }
+
+  Future<void> _resolveAndPlayTrack(int reqId, Track track) async {
+    final match = await itunesService.findPreviewForTrack(track);
+    if (reqId != _playbackRequestId || !isPlaying) return;
+
+    if (match?.previewUrl != null) {
+      _previewUrlCache[track.id] = match!.previewUrl!;
+      if (match.artworkUrl != null) {
+        _artworkUrlCache[track.id] = match.artworkUrl!;
+      }
+      isLoadingAudio = false;
+      isPlayingRealStream = true;
+      notifyListeners();
+      await audioService.playTrackSource(
+        url: match.previewUrl,
+        fallbackAsset: track.audioAssetPath,
         volume: volume,
         speed: playbackSpeed,
-      ),
-    );
-    notifyListeners();
+      );
+    } else {
+      isLoadingAudio = false;
+      isPlayingRealStream = false;
+      notifyListeners();
+      await audioService.playTrackSource(
+        url: null,
+        fallbackAsset: track.audioAssetPath,
+        volume: volume,
+        speed: playbackSpeed,
+      );
+    }
   }
 
   void playPlaylist(String playlistId) {
@@ -314,14 +462,26 @@ class PlayerController extends ChangeNotifier {
     isPlaying = !isPlaying;
     if (isPlaying) {
       _startTimer();
-      unawaited(
-        audioService.playAsset(
-          currentTrack.audioAssetPath,
-          volume: volume,
-          speed: playbackSpeed,
-        ),
-      );
+      final track = currentTrack;
+      final knownUrl = previewUrlForTrack(track);
+      if (knownUrl != null || !resolveStreamsOnline) {
+        isPlayingRealStream = knownUrl != null;
+        unawaited(
+          audioService.playTrackSource(
+            url: knownUrl,
+            fallbackAsset: track.audioAssetPath,
+            volume: volume,
+            speed: playbackSpeed,
+          ),
+        );
+      } else {
+        final reqId = ++_playbackRequestId;
+        isLoadingAudio = true;
+        unawaited(_resolveAndPlayTrack(reqId, track));
+      }
     } else {
+      _playbackRequestId++;
+      isLoadingAudio = false;
       _stopTimer();
       unawaited(audioService.pause());
     }
@@ -592,8 +752,10 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _playbackRequestId++;
     _stopTimer();
     unawaited(audioService.dispose());
+    itunesService.dispose();
     youtubeService.dispose();
     super.dispose();
   }

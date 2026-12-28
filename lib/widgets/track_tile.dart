@@ -59,9 +59,9 @@ class TrackTile extends StatelessWidget {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  track.thumbnailUrl != null
+                  controller.artworkForTrack(track) != null
                       ? Image.network(
-                          track.thumbnailUrl!,
+                          controller.artworkForTrack(track)!,
                           width: 48,
                           height: 48,
                           fit: BoxFit.cover,

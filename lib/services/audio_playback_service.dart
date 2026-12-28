@@ -3,15 +3,22 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Real cross-platform audio engine for Song.ss powered by `audioplayers`.
-/// Plays bundled multi-instrument preview WAV assets on Android, iOS, and Web
-/// with real pause/resume/speed/volume control and graceful fallback in headless tests.
+///
+/// Key fixes for reliable per-song switching on Android/iOS/Web:
+/// - Uses a monotonic [_playToken] so rapid taps cancel stale async loads.
+/// - Always calls `stop()` then `play(source)` directly (never stale `setSource` + `resume`).
+/// - Supports streaming real studio preview URLs (`UrlSource`) with automatic
+///   offline fallback to bundled multi-instrument WAV previews (`AssetSource`).
 class AudioPlaybackService {
   AudioPlaybackService({bool enableAudio = true}) : _enabled = enableAudio;
 
   final bool _enabled;
   AudioPlayer? _player;
   AudioPlayer? _fxPlayer;
-  String? _loadedAsset;
+  int _playToken = 0;
+
+  /// Active source currently playing (for diagnostics & tests).
+  String? activeSourceKey;
 
   bool _ensurePlayers() {
     if (!_enabled) return false;
@@ -25,29 +32,54 @@ class AudioPlaybackService {
     }
   }
 
-  /// Configures looping, audio context, and starts playing [assetRelativePath]
-  /// (relative to `assets/`, e.g. `audio/hindi_golden.wav`).
-  Future<void> playAsset(
-    String assetRelativePath, {
+  /// Plays a remote studio audio stream [url] (or falls back to [fallbackAsset]
+  /// if [url] is null or fails to stream offline).
+  Future<void> playTrackSource({
+    String? url,
+    required String fallbackAsset,
     double volume = 1.0,
     double speed = 1.0,
   }) async {
-    if (!_ensurePlayers()) return;
+    final token = ++_playToken;
+    if (!_ensurePlayers()) {
+      activeSourceKey = url ?? fallbackAsset;
+      return;
+    }
+    final p = _player!;
+
     try {
-      final p = _player!;
+      await p.stop();
+      if (token != _playToken) return;
       await p.setReleaseMode(ReleaseMode.loop);
       await p.setVolume(volume.clamp(0.0, 1.0));
-      if (_loadedAsset != assetRelativePath) {
-        await p.stop();
-        await p.setSource(AssetSource(assetRelativePath));
-        _loadedAsset = assetRelativePath;
+
+      if (url != null && url.isNotEmpty) {
+        try {
+          activeSourceKey = url;
+          await p.play(UrlSource(url));
+          if (token != _playToken) return;
+          if (speed != 1.0) {
+            await p.setPlaybackRate(speed.clamp(0.5, 2.0));
+          }
+          return;
+        } on MissingPluginException {
+          return;
+        } catch (e) {
+          debugPrint('Song.ss stream fallback ($url): $e');
+          if (token != _playToken) return;
+        }
       }
-      await p.setPlaybackRate(speed.clamp(0.5, 2.0));
-      await p.resume();
+
+      activeSourceKey = fallbackAsset;
+      await p.play(AssetSource(fallbackAsset));
+      if (token != _playToken) return;
+      if (speed != 1.0) {
+        await p.setPlaybackRate(speed.clamp(0.5, 2.0));
+      }
     } on MissingPluginException {
       // Safe no-op during headless widget/unit tests.
     } catch (e) {
-      debugPrint('Song.ss playAsset error ($assetRelativePath): $e');
+      debugPrint('Song.ss playTrackSource error: $e');
     }
   }
 
@@ -63,6 +95,7 @@ class AudioPlaybackService {
   }
 
   Future<void> pause() async {
+    _playToken++; // Cancel any in-flight stream load.
     if (!_ensurePlayers()) return;
     try {
       await _player!.pause();
@@ -74,6 +107,8 @@ class AudioPlaybackService {
   }
 
   Future<void> stop() async {
+    _playToken++; // Cancel any in-flight stream load.
+    activeSourceKey = null;
     if (!_ensurePlayers()) return;
     try {
       await _player!.stop();
@@ -121,6 +156,7 @@ class AudioPlaybackService {
   }
 
   Future<void> dispose() async {
+    _playToken++;
     try {
       await _player?.dispose();
       await _fxPlayer?.dispose();

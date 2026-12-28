@@ -34,6 +34,7 @@ class Track {
     required this.lyrics,
     this.youtubeVideoId,
     this.thumbnailUrl,
+    this.previewUrl,
     this.source = 'curated',
     this.channelTitle,
   });
@@ -60,16 +61,20 @@ class Track {
   /// Optional official YouTube video ID for embed/watch playback.
   final String? youtubeVideoId;
 
-  /// Optional remote thumbnail URL returned by YouTube Data API v3.
+  /// Optional remote thumbnail URL returned by YouTube Data API v3 or iTunes Search API.
   final String? thumbnailUrl;
 
-  /// `'curated'` for built-in catalog entries or `'youtube'` for live-synced songs.
+  /// Optional official studio preview audio URL (.m4a/.aac) for real unique per-song playback.
+  final String? previewUrl;
+
+  /// `'curated'`, `'youtube'`, or `'itunes'`.
   final String source;
 
-  /// Optional YouTube channel name for live-synced songs.
+  /// Optional channel/label name for live-synced songs.
   final String? channelTitle;
 
   bool get isFromYouTube => source == 'youtube';
+  bool get hasRealStream => previewUrl != null && previewUrl!.isNotEmpty;
 
   /// Groups any release year from 1950 to 2026+ into its decade bucket (`1950s`..`2020s`).
   String get decade {

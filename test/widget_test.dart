@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:song_ss/main.dart';
 import 'package:song_ss/models/music_models.dart';
 import 'package:song_ss/services/audio_playback_service.dart';
+import 'package:song_ss/services/itunes_music_service.dart';
 import 'package:song_ss/services/youtube_music_service.dart';
 import 'package:song_ss/state/player_controller.dart';
 
@@ -15,11 +16,49 @@ void main() {
     setUp(() {
       controller = PlayerController(
         audioService: AudioPlaybackService(enableAudio: false),
+        resolveStreamsOnline: false,
       );
     });
 
     tearDown(() {
       controller.dispose();
+    });
+
+    test('switching tracks switches audio source and parses iTunes previews', () {
+      controller.playTrack('hi_1951');
+      final firstSource = controller.audioService.activeSourceKey;
+      expect(firstSource, 'audio/hindi_golden.wav');
+
+      controller.playTrack('hr_2026');
+      final secondSource = controller.audioService.activeSourceKey;
+      expect(secondSource, 'audio/haryanvi_dj.wav');
+      expect(secondSource, isNot(firstSource));
+
+      controller.playTrack('bh_1986');
+      expect(controller.audioService.activeSourceKey, 'audio/bhojpuri_folk.wav');
+
+      final parsed = ItunesMusicService.parseSearchResponse(
+        {
+          'results': [
+            {
+              'trackId': 998877,
+              'trackName': 'Tum Hi Ho',
+              'artistName': 'Mithoon & Arijit Singh',
+              'collectionName': 'Aashiqui 2',
+              'primaryGenreName': 'Bollywood',
+              'releaseDate': '2013-03-16T07:00:00Z',
+              'trackTimeMillis': 262000,
+              'artworkUrl100': 'https://example.com/100x100bb.jpg',
+              'previewUrl': 'https://example.com/preview.m4a',
+            }
+          ]
+        },
+        fallbackLanguage: 'Hindi',
+      );
+      expect(parsed.length, 1);
+      expect(parsed.first.hasRealStream, isTrue);
+      expect(parsed.first.thumbnailUrl, 'https://example.com/600x600bb.jpg');
+      expect(parsed.first.year, 2013);
     });
 
     test('every track maps to a valid bundled audio asset and supports volume', () {

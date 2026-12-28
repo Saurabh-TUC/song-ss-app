@@ -868,9 +868,14 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
 
   Future<void> _runSync({bool loadMore = false}) async {
     widget.controller.setYouTubeApiKey(_apiKeyCtrl.text);
-    setState(() => _statusMsg = 'Contacting YouTube Data API v3...');
+    final usingYt = widget.controller.youtubeService.hasApiKey;
+    setState(
+      () => _statusMsg = usingYt
+          ? 'Syncing from YouTube Data API v3...'
+          : 'Syncing live studio songs (no API key needed)...',
+    );
     try {
-      final added = await widget.controller.syncFromYouTube(
+      final res = await widget.controller.syncLiveMusic(
         language: _language,
         decade: _decade,
         keyword: _keywordCtrl.text,
@@ -880,10 +885,18 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
       widget.controller.setLanguage(_language);
       widget.controller.setDecade(_decade);
       if (!mounted) return;
-      setState(() => _statusMsg = 'Synced $added new track(s) from YouTube!');
+      setState(
+        () => _statusMsg =
+            'Synced ${res.added} new song(s) from ${res.source}!',
+      );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _statusMsg = e.toString().replaceFirst('Exception: ', ''));
+      setState(
+        () => _statusMsg = e
+            .toString()
+            .replaceFirst('Bad state: ', '')
+            .replaceFirst('Exception: ', ''),
+      );
     }
   }
 
@@ -923,8 +936,10 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Uses the official YouTube Data API v3 (music category) to keep '
-                  'Hindi, Haryanvi & Bhojpuri songs from 1950 to 2026+ updated.',
+                  'Tap Sync Live anytime to fetch real playable Hindi, Haryanvi & '
+                  'Bhojpuri songs (1950–2026+) with studio previews — no API key '
+                  'required. Add a YouTube Data API v3 key below only if you want '
+                  'direct YouTube video IDs.',
                   style: TextStyle(
                     fontSize: 12,
                     color: cs.onSurface.withValues(alpha: 0.7),
@@ -935,8 +950,8 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
                   controller: _apiKeyCtrl,
                   obscureText: true,
                   decoration: const InputDecoration(
-                    labelText: 'YouTube Data API v3 Key',
-                    hintText: 'AIza... (or use --dart-define=YOUTUBE_API_KEY)',
+                    labelText: 'YouTube Data API v3 Key (Optional)',
+                    hintText: 'Leave blank for instant keyless studio sync',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
@@ -1048,12 +1063,13 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: browseUrl));
-                        _toast(context, 'Copied YT Music search link');
-                      },
-                      icon: const Icon(Icons.link_rounded, size: 18),
-                      label: const Text('YT Link'),
+                      onPressed: () => launchYouTubeLink(
+                        context,
+                        browseUrl,
+                        '$_language $_decade on YouTube Music',
+                      ),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: const Text('YT Music'),
                     ),
                   ],
                 ),
