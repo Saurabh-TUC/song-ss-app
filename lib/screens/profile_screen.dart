@@ -151,6 +151,7 @@ class ProfileScreen extends StatelessWidget {
             subtitle: Text('${callerTune.artist} · 30s chorus hook'),
             trailing: FilledButton.tonal(
               onPressed: () {
+                controller.previewCallerTune();
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content:

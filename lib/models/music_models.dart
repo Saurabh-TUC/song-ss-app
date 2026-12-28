@@ -106,6 +106,34 @@ class Track {
     if (youtubeVideoId == null || youtubeVideoId!.isEmpty) return null;
     return 'https://www.youtube-nocookie.com/embed/$youtubeVideoId?autoplay=1&rel=0';
   }
+
+  /// Bundled real audio preview path (relative to `assets/`) matched to language, era, and genre.
+  String get audioAssetPath {
+    final g = genre.toLowerCase();
+    if (g.contains('lo-fi') || g.contains('lofi') || id == 'hi_2013') {
+      return 'audio/hindi_lofi.wav';
+    }
+    if (g.contains('electronic') || g.contains('workout')) {
+      return 'audio/electronic_club.wav';
+    }
+    if (language == 'Haryanvi') {
+      return year < 2005 ? 'audio/haryanvi_folk.wav' : 'audio/haryanvi_dj.wav';
+    }
+    if (language == 'Bhojpuri') {
+      return (year < 2002 || g.contains('chhath') || g.contains('folk'))
+          ? 'audio/bhojpuri_folk.wav'
+          : 'audio/bhojpuri_pop.wav';
+    }
+    if (language == 'Punjabi') {
+      return 'audio/punjabi_highway.wav';
+    }
+    if (language == 'Hindi') {
+      if (year < 1970) return 'audio/hindi_golden.wav';
+      if (year < 1990) return 'audio/hindi_retro.wav';
+      return 'audio/hindi_romantic.wav';
+    }
+    return 'audio/electronic_club.wav';
+  }
 }
 
 class Artist {

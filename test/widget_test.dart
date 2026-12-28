@@ -2,19 +2,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:song_ss/main.dart';
 import 'package:song_ss/models/music_models.dart';
+import 'package:song_ss/services/audio_playback_service.dart';
 import 'package:song_ss/services/youtube_music_service.dart';
 import 'package:song_ss/state/player_controller.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('PlayerController & 1950-2026 catalog tests', () {
     late PlayerController controller;
 
     setUp(() {
-      controller = PlayerController();
+      controller = PlayerController(
+        audioService: AudioPlaybackService(enableAudio: false),
+      );
     });
 
     tearDown(() {
       controller.dispose();
+    });
+
+    test('every track maps to a valid bundled audio asset and supports volume', () {
+      for (final track in controller.allTracks) {
+        expect(track.audioAssetPath, startsWith('audio/'));
+        expect(track.audioAssetPath, endsWith('.wav'));
+      }
+      controller.setVolume(0.5);
+      expect(controller.volume, 0.5);
+      controller.setVolume(2.0);
+      expect(controller.volume, 1.0);
     });
 
     test('supports Hindi, Haryanvi, Bhojpuri across 1950s to 2020s', () {

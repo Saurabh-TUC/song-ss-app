@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/music_models.dart';
@@ -181,6 +180,15 @@ class NowPlayingSheet extends StatelessWidget {
                                           cs.onSurface.withValues(alpha: 0.7),
                                     ),
                                   ),
+                                  Text(
+                                    'Audio preview playing · Tap YT for full official song',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: cs.primary,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -204,6 +212,7 @@ class NowPlayingSheet extends StatelessWidget {
                               highlighted: isCallerTune,
                               onTap: () {
                                 controller.setCallerTune(track.id);
+                                controller.previewCallerTune();
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
@@ -233,18 +242,11 @@ class NowPlayingSheet extends StatelessWidget {
                               icon: Icons.play_circle_outline_rounded,
                               label: 'YT',
                               highlighted: track.youtubeVideoId != null,
-                              onTap: () {
-                                Clipboard.setData(
-                                  ClipboardData(text: track.youtubeMusicUrl),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Copied YT Music link: ${track.title}',
-                                    ),
-                                  ),
-                                );
-                              },
+                              onTap: () => launchYouTubeLink(
+                                context,
+                                track.youtubeMusicUrl,
+                                track.title,
+                              ),
                             ),
                             const SizedBox(width: 6),
                             _ActionPill(

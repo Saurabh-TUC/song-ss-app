@@ -5,20 +5,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/seed_catalog.dart';
 import '../models/music_models.dart';
+import '../services/audio_playback_service.dart';
 import '../services/youtube_music_service.dart';
 
 /// Central reactive controller for Song.ss playback, 1950–2026 catalog,
-/// live YouTube Data API v3 sync, library, queue, equalizer, caller tunes,
-/// sleep timer, search, and user preferences.
+/// real audio output (`audioplayers`), live YouTube Data API v3 sync,
+/// library, queue, equalizer, caller tunes, sleep timer, search, and stats.
 class PlayerController extends ChangeNotifier {
-  PlayerController({YouTubeMusicService? youtubeService})
-      : youtubeService = youtubeService ?? YouTubeMusicService(),
+  PlayerController({
+    YouTubeMusicService? youtubeService,
+    AudioPlaybackService? audioService,
+  })  : youtubeService = youtubeService ?? YouTubeMusicService(),
+        audioService = audioService ?? AudioPlaybackService(),
         _playlists = createSeedPlaylists(),
         _queue = kSeedTracks.map((t) => t.id).toList();
 
   final YouTubeMusicService youtubeService;
+  final AudioPlaybackService audioService;
   final Random _random = Random();
   Timer? _playbackTimer;
+  double volume = 0.85;
 
   // Navigation & filters
   int selectedTab = 0;
@@ -285,6 +291,13 @@ class PlayerController extends ChangeNotifier {
     activeStation = station;
     isPlaying = true;
     _startTimer();
+    unawaited(
+      audioService.playAsset(
+        currentTrack.audioAssetPath,
+        volume: volume,
+        speed: playbackSpeed,
+      ),
+    );
     notifyListeners();
   }
 
@@ -301,8 +314,16 @@ class PlayerController extends ChangeNotifier {
     isPlaying = !isPlaying;
     if (isPlaying) {
       _startTimer();
+      unawaited(
+        audioService.playAsset(
+          currentTrack.audioAssetPath,
+          volume: volume,
+          speed: playbackSpeed,
+        ),
+      );
     } else {
       _stopTimer();
+      unawaited(audioService.pause());
     }
     notifyListeners();
   }
@@ -349,7 +370,18 @@ class PlayerController extends ChangeNotifier {
 
   void setPlaybackSpeed(double speed) {
     playbackSpeed = speed;
+    unawaited(audioService.setPlaybackRate(speed));
     notifyListeners();
+  }
+
+  void setVolume(double value) {
+    volume = value.clamp(0.0, 1.0);
+    unawaited(audioService.setVolume(volume));
+    notifyListeners();
+  }
+
+  void previewCallerTune() {
+    unawaited(audioService.playChime(volume: volume));
   }
 
   void setNowPlayingTab(NowPlayingTab tab) {
@@ -524,6 +556,7 @@ class PlayerController extends ChangeNotifier {
         if (sleepTimerSeconds == 0) {
           isPlaying = false;
           _stopTimer();
+          unawaited(audioService.pause());
           notifyListeners();
           return;
         }
@@ -535,6 +568,7 @@ class PlayerController extends ChangeNotifier {
           isPlaying = false;
           currentPositionSeconds = 0;
           _stopTimer();
+          unawaited(audioService.pause());
         } else if (repeatMode == PlaybackRepeatMode.one) {
           currentPositionSeconds = 0;
         } else if (repeatMode == PlaybackRepeatMode.all || autoplaySimilar) {
@@ -544,6 +578,7 @@ class PlayerController extends ChangeNotifier {
           isPlaying = false;
           currentPositionSeconds = 0;
           _stopTimer();
+          unawaited(audioService.stop());
         }
       }
       notifyListeners();
@@ -558,6 +593,7 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _stopTimer();
+    unawaited(audioService.dispose());
     youtubeService.dispose();
     super.dispose();
   }

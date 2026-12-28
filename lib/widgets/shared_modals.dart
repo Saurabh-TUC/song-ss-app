@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/seed_catalog.dart';
 import '../models/music_models.dart';
@@ -13,6 +14,26 @@ void _toast(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+}
+
+/// Launches the official YouTube or YouTube Music link in the external app/browser,
+/// falling back to clipboard copy if no handler is available on the device.
+Future<void> launchYouTubeLink(
+  BuildContext context,
+  String url,
+  String label,
+) async {
+  try {
+    final uri = Uri.parse(url);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && context.mounted) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (context.mounted) _toast(context, 'Copied link: $label');
+    }
+  } catch (_) {
+    await Clipboard.setData(ClipboardData(text: url));
+    if (context.mounted) _toast(context, 'Copied link: $label');
+  }
 }
 
 Future<void> showTrackOptionsSheet(
@@ -80,6 +101,7 @@ Future<void> showTrackOptionsSheet(
               title: const Text('Set as Song.ss Caller Tune'),
               onTap: () {
                 controller.setCallerTune(track.id);
+                controller.previewCallerTune();
                 Navigator.pop(ctx);
                 _toast(context, 'Caller Tune set to "${track.title}"');
               },
@@ -103,18 +125,26 @@ Future<void> showTrackOptionsSheet(
               },
             ),
             ListTile(
-              leading: const Icon(Icons.play_circle_outline_rounded,
+              leading: const Icon(Icons.play_circle_filled_rounded,
                   color: Color(0xFFEF4444)),
-              title: const Text('Copy YouTube / YT Music Link'),
+              title: const Text('Play on YouTube Music'),
               subtitle: Text(
                 track.youtubeVideoId != null
-                    ? 'Direct official video ID'
-                    : 'Official YouTube Music search link',
+                    ? 'Opens official stream directly'
+                    : 'Opens official YouTube Music search',
               ),
               onTap: () {
-                Clipboard.setData(ClipboardData(text: track.youtubeMusicUrl));
                 Navigator.pop(ctx);
-                _toast(context, 'Copied YT Music link for "${track.title}"');
+                launchYouTubeLink(context, track.youtubeMusicUrl, track.title);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.ondemand_video_rounded,
+                  color: Color(0xFFEF4444)),
+              title: const Text('Watch on YouTube'),
+              onTap: () {
+                Navigator.pop(ctx);
+                launchYouTubeLink(context, track.youtubeWatchUrl, track.title);
               },
             ),
             ListTile(
@@ -207,6 +237,34 @@ Future<void> showEqualizerSheet(
                       ),
                     );
                   }),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(
+                      controller.volume == 0
+                          ? Icons.volume_off_rounded
+                          : Icons.volume_up_rounded,
+                      size: 20,
+                      color: cs.primary,
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: controller.volume,
+                        min: 0,
+                        max: 1,
+                        onChanged: controller.setVolume,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 38,
+                      child: Text(
+                        '${(controller.volume * 100).round()}%',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -638,6 +696,7 @@ class _SongIdSheetBodyState extends State<_SongIdSheetBody> {
     _timer = Timer(const Duration(milliseconds: 1200), () {
       if (!mounted) return;
       final pick = kSeedTracks[Random().nextInt(kSeedTracks.length)];
+      widget.controller.previewCallerTune();
       setState(() => _match = pick);
     });
   }
