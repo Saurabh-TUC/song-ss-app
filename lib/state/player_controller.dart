@@ -1,0 +1,564 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../data/seed_catalog.dart';
+import '../models/music_models.dart';
+import '../services/youtube_music_service.dart';
+
+/// Central reactive controller for Song.ss playback, 1950–2026 catalog,
+/// live YouTube Data API v3 sync, library, queue, equalizer, caller tunes,
+/// sleep timer, search, and user preferences.
+class PlayerController extends ChangeNotifier {
+  PlayerController({YouTubeMusicService? youtubeService})
+      : youtubeService = youtubeService ?? YouTubeMusicService(),
+        _playlists = createSeedPlaylists(),
+        _queue = kSeedTracks.map((t) => t.id).toList();
+
+  final YouTubeMusicService youtubeService;
+  final Random _random = Random();
+  Timer? _playbackTimer;
+
+  // Navigation & filters
+  int selectedTab = 0;
+  String homeFilter = 'All';
+  String selectedLanguage = 'All';
+  String selectedDecade = 'All Eras';
+  String searchQuery = '';
+  final List<String> recentSearches = [
+    'Hindi 1970s',
+    'Haryanvi 2026',
+    'Bhojpuri',
+    'Sharda Sinha',
+  ];
+  LibraryFilter libraryFilter = LibraryFilter.playlists;
+  LikedSortMode likedSortMode = LikedSortMode.recent;
+
+  // Live YouTube & YouTube Music sync state
+  final List<Track> _syncedYouTubeTracks = [];
+  bool isSyncingYouTube = false;
+  String? lastSyncError;
+  DateTime? lastSyncedAt;
+  String? lastSyncQuery;
+  String? nextYouTubePageToken;
+
+  // Playback state
+  String currentTrackId = kSeedTracks.first.id;
+  bool isPlaying = false;
+  bool isRadioMode = false;
+  RadioStation? activeStation;
+  double currentPositionSeconds = 0;
+  bool shuffle = false;
+  PlaybackRepeatMode repeatMode = PlaybackRepeatMode.off;
+  double playbackSpeed = 1.0;
+  NowPlayingTab nowPlayingTab = NowPlayingTab.cover;
+  bool showLyricsTranslation = true;
+  bool carMode = false;
+
+  // Queue & Library
+  final List<String> _queue;
+  final List<UserPlaylist> _playlists;
+  final Set<String> likedIds = {'hi_2026', 'hr_2026', 'bh_1986'};
+  final Set<String> downloadedIds = {'hi_1951', 'hi_2026', 'hr_2026', 'bh_1986'};
+  final Set<String> followedArtistIds = {'a1', 'a2', 'a4'};
+  String callerTuneTrackId = 'hi_2026';
+
+  // Audio settings & preferences
+  ThemeMode themeMode = ThemeMode.dark;
+  String audioQuality = '320 kbps HD';
+  String eqPreset = 'Flat';
+  List<double> eqGains = [0, 0, 0, 0, 0];
+  int sleepTimerSeconds = 0;
+  bool sleepEndOfTrack = false;
+  bool gapless = true;
+  bool crossfade = true;
+  bool normalizeVolume = true;
+  bool autoplaySimilar = true;
+  bool dataSaver = false;
+  bool explicitFilter = false;
+  final Set<String> preferredLanguages = {'Hindi', 'Haryanvi', 'Bhojpuri'};
+
+  // Listening stats
+  int minutesListened = 428;
+  int tracksPlayedCount = 64;
+  int streakDays = 12;
+  int _elapsedTicks = 0;
+
+  List<String> get queue => List.unmodifiable(_queue);
+  List<UserPlaylist> get playlists => List.unmodifiable(_playlists);
+  List<Track> get syncedYouTubeTracks => List.unmodifiable(_syncedYouTubeTracks);
+
+  /// Full combined catalog: live-synced YouTube tracks first + curated 1950–2026 seed tracks.
+  List<Track> get allTracks => [..._syncedYouTubeTracks, ...kSeedTracks];
+
+  Track get currentTrack => trackById(currentTrackId);
+
+  Track trackById(String id) {
+    return allTracks.firstWhere(
+      (t) => t.id == id,
+      orElse: () => kSeedTracks.first,
+    );
+  }
+
+  List<Track> get filteredCatalog {
+    return allTracks.where((track) {
+      if (explicitFilter && track.explicit) return false;
+      if (selectedLanguage != 'All' &&
+          track.language != selectedLanguage &&
+          track.genre != selectedLanguage) {
+        return false;
+      }
+      if (selectedDecade != 'All Eras' && track.decade != selectedDecade) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  List<Track> searchTracks(String rawQuery) {
+    final q = rawQuery.trim().toLowerCase();
+    if (q.isEmpty) return [];
+    return allTracks.where((t) {
+      if (explicitFilter && t.explicit) return false;
+      final inMeta = t.title.toLowerCase().contains(q) ||
+          t.artist.toLowerCase().contains(q) ||
+          t.album.toLowerCase().contains(q) ||
+          t.language.toLowerCase().contains(q) ||
+          t.genre.toLowerCase().contains(q) ||
+          t.decade.toLowerCase().contains(q) ||
+          '${t.year}'.contains(q);
+      final inLyrics = t.lyrics.any(
+        (l) =>
+            l.text.toLowerCase().contains(q) ||
+            l.translation.toLowerCase().contains(q),
+      );
+      return inMeta || inLyrics;
+    }).toList();
+  }
+
+  List<Artist> searchArtists(String rawQuery) {
+    final q = rawQuery.trim().toLowerCase();
+    if (q.isEmpty) return [];
+    return kSeedArtists
+        .where(
+          (a) =>
+              a.name.toLowerCase().contains(q) ||
+              a.genre.toLowerCase().contains(q) ||
+              a.language.toLowerCase().contains(q),
+        )
+        .toList();
+  }
+
+  double get totalDownloadedMb {
+    return allTracks
+        .where((t) => downloadedIds.contains(t.id))
+        .fold(0.0, (sum, t) => sum + t.sizeMb);
+  }
+
+  int get activeLyricIndex {
+    final lyrics = currentTrack.lyrics;
+    var index = 0;
+    for (var i = 0; i < lyrics.length; i++) {
+      if (currentPositionSeconds >= lyrics[i].timestampSeconds) {
+        index = i;
+      }
+    }
+    return index;
+  }
+
+  List<Track> get sortedLikedTracks {
+    final list = allTracks.where((t) => likedIds.contains(t.id)).toList();
+    if (likedSortMode == LikedSortMode.title) {
+      list.sort((a, b) => a.title.compareTo(b.title));
+    } else if (likedSortMode == LikedSortMode.duration) {
+      list.sort((a, b) => a.durationSeconds.compareTo(b.durationSeconds));
+    }
+    return list;
+  }
+
+  void setYouTubeApiKey(String key) {
+    youtubeService.apiKey = key.trim();
+    lastSyncError = null;
+    notifyListeners();
+  }
+
+  /// Syncs live Hindi, Haryanvi, or Bhojpuri tracks (1950–present) from the
+  /// official YouTube Data API v3, deduplicating by video ID.
+  Future<int> syncFromYouTube({
+    String? language,
+    String? decade,
+    String keyword = '',
+    String order = 'date',
+    bool loadMore = false,
+  }) async {
+    isSyncingYouTube = true;
+    lastSyncError = null;
+    notifyListeners();
+
+    try {
+      final result = await youtubeService.searchMusic(
+        language: language ?? selectedLanguage,
+        decade: decade ?? selectedDecade,
+        keyword: keyword,
+        order: order,
+        pageToken: loadMore ? nextYouTubePageToken : null,
+      );
+
+      final existingIds = _syncedYouTubeTracks.map((t) => t.id).toSet();
+      var added = 0;
+      for (final track in result.tracks) {
+        if (existingIds.add(track.id)) {
+          _syncedYouTubeTracks.insert(0, track);
+          added++;
+        }
+      }
+      lastSyncedAt = result.syncedAt;
+      lastSyncQuery = result.queryUsed;
+      nextYouTubePageToken = result.nextPageToken;
+      return added;
+    } catch (e) {
+      lastSyncError = e.toString().replaceFirst('Exception: ', '');
+      rethrow;
+    } finally {
+      isSyncingYouTube = false;
+      notifyListeners();
+    }
+  }
+
+  void setTab(int index) {
+    selectedTab = index;
+    notifyListeners();
+  }
+
+  void setHomeFilter(String filter) {
+    homeFilter = filter;
+    notifyListeners();
+  }
+
+  void setLanguage(String language) {
+    selectedLanguage = language;
+    notifyListeners();
+  }
+
+  void setDecade(String decade) {
+    selectedDecade = decade;
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    searchQuery = query;
+    notifyListeners();
+  }
+
+  void clearRecentSearches() {
+    recentSearches.clear();
+    notifyListeners();
+  }
+
+  void setLibraryFilter(LibraryFilter filter) {
+    libraryFilter = filter;
+    notifyListeners();
+  }
+
+  void cycleLikedSort() {
+    likedSortMode = LikedSortMode
+        .values[(likedSortMode.index + 1) % LikedSortMode.values.length];
+    notifyListeners();
+  }
+
+  void toggleThemeMode() {
+    themeMode = themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    notifyListeners();
+  }
+
+  void playTrack(String trackId, {RadioStation? station}) {
+    if (currentTrackId != trackId) {
+      currentTrackId = trackId;
+      currentPositionSeconds = 0;
+      tracksPlayedCount++;
+      if (!_queue.contains(trackId)) {
+        _queue.insert(0, trackId);
+      }
+    }
+    isRadioMode = station != null;
+    activeStation = station;
+    isPlaying = true;
+    _startTimer();
+    notifyListeners();
+  }
+
+  void playPlaylist(String playlistId) {
+    final pl = _playlists.where((p) => p.id == playlistId).firstOrNull;
+    if (pl == null || pl.trackIds.isEmpty) return;
+    _queue
+      ..clear()
+      ..addAll(pl.trackIds);
+    playTrack(pl.trackIds.first);
+  }
+
+  void togglePlayPause() {
+    isPlaying = !isPlaying;
+    if (isPlaying) {
+      _startTimer();
+    } else {
+      _stopTimer();
+    }
+    notifyListeners();
+  }
+
+  void nextTrack() {
+    if (_queue.isEmpty) return;
+    if (shuffle && _queue.length > 1) {
+      final others = _queue.where((id) => id != currentTrackId).toList();
+      playTrack(others[_random.nextInt(others.length)]);
+      return;
+    }
+    final idx = _queue.indexOf(currentTrackId);
+    final nextIdx = (idx + 1) % _queue.length;
+    playTrack(_queue[nextIdx]);
+  }
+
+  void previousTrack() {
+    if (currentPositionSeconds > 4) {
+      currentPositionSeconds = 0;
+      notifyListeners();
+      return;
+    }
+    final idx = _queue.indexOf(currentTrackId);
+    final prevIdx = (idx - 1 + _queue.length) % _queue.length;
+    playTrack(_queue[prevIdx]);
+  }
+
+  void seekTo(double seconds) {
+    currentPositionSeconds =
+        seconds.clamp(0, currentTrack.durationSeconds.toDouble());
+    notifyListeners();
+  }
+
+  void toggleShuffle() {
+    shuffle = !shuffle;
+    notifyListeners();
+  }
+
+  void cyclePlaybackRepeatMode() {
+    repeatMode = PlaybackRepeatMode
+        .values[(repeatMode.index + 1) % PlaybackRepeatMode.values.length];
+    notifyListeners();
+  }
+
+  void setPlaybackSpeed(double speed) {
+    playbackSpeed = speed;
+    notifyListeners();
+  }
+
+  void setNowPlayingTab(NowPlayingTab tab) {
+    nowPlayingTab = tab;
+    notifyListeners();
+  }
+
+  void toggleLyricsTranslation() {
+    showLyricsTranslation = !showLyricsTranslation;
+    notifyListeners();
+  }
+
+  void setCarMode(bool enabled) {
+    carMode = enabled;
+    notifyListeners();
+  }
+
+  void toggleLike(String trackId) {
+    if (!likedIds.remove(trackId)) {
+      likedIds.add(trackId);
+    }
+    notifyListeners();
+  }
+
+  void toggleDownload(String trackId) {
+    if (!downloadedIds.remove(trackId)) {
+      downloadedIds.add(trackId);
+    }
+    notifyListeners();
+  }
+
+  void setCallerTune(String trackId) {
+    callerTuneTrackId = trackId;
+    notifyListeners();
+  }
+
+  void toggleFollowArtist(String artistId) {
+    if (!followedArtistIds.remove(artistId)) {
+      followedArtistIds.add(artistId);
+    }
+    notifyListeners();
+  }
+
+  void playNextInQueue(String trackId) {
+    _queue.remove(trackId);
+    final idx = _queue.indexOf(currentTrackId);
+    _queue.insert(idx + 1, trackId);
+    notifyListeners();
+  }
+
+  void moveQueueItem(int oldIndex, int newIndex) {
+    if (newIndex < 0 || newIndex >= _queue.length) return;
+    final item = _queue.removeAt(oldIndex);
+    _queue.insert(newIndex, item);
+    notifyListeners();
+  }
+
+  void removeQueueItem(int index) {
+    if (_queue.length <= 1) return;
+    if (_queue[index] == currentTrackId) return;
+    _queue.removeAt(index);
+    notifyListeners();
+  }
+
+  UserPlaylist createPlaylist(String name, String mood) {
+    final pl = UserPlaylist(
+      id: 'pl_${DateTime.now().millisecondsSinceEpoch}',
+      name: name.trim(),
+      description: 'Custom playlist',
+      mood: mood,
+      trackIds: [currentTrackId],
+    );
+    _playlists.insert(0, pl);
+    notifyListeners();
+    return pl;
+  }
+
+  void toggleTrackInPlaylist(String playlistId, String trackId) {
+    final pl = _playlists.where((p) => p.id == playlistId).firstOrNull;
+    if (pl == null) return;
+    if (pl.trackIds.contains(trackId)) {
+      pl.trackIds.remove(trackId);
+    } else {
+      pl.trackIds.add(trackId);
+    }
+    notifyListeners();
+  }
+
+  void setAudioQuality(String quality) {
+    audioQuality = quality;
+    notifyListeners();
+  }
+
+  void applyEqPreset(String presetName) {
+    final values = kEqPresets[presetName];
+    if (values == null) return;
+    eqPreset = presetName;
+    eqGains = List<double>.from(values);
+    notifyListeners();
+  }
+
+  void setEqBand(int bandIndex, double gainDb) {
+    eqGains[bandIndex] = gainDb.clamp(-8.0, 8.0);
+    eqPreset = 'Custom';
+    notifyListeners();
+  }
+
+  void setSleepTimer({int seconds = 0, bool endOfTrack = false}) {
+    sleepTimerSeconds = seconds;
+    sleepEndOfTrack = endOfTrack;
+    notifyListeners();
+  }
+
+  void togglePreferredLanguage(String lang) {
+    if (preferredLanguages.contains(lang) && preferredLanguages.length > 1) {
+      preferredLanguages.remove(lang);
+    } else {
+      preferredLanguages.add(lang);
+    }
+    notifyListeners();
+  }
+
+  void toggleGapless() {
+    gapless = !gapless;
+    notifyListeners();
+  }
+
+  void toggleCrossfade() {
+    crossfade = !crossfade;
+    notifyListeners();
+  }
+
+  void toggleNormalizeVolume() {
+    normalizeVolume = !normalizeVolume;
+    notifyListeners();
+  }
+
+  void toggleAutoplaySimilar() {
+    autoplaySimilar = !autoplaySimilar;
+    notifyListeners();
+  }
+
+  void toggleDataSaver() {
+    dataSaver = !dataSaver;
+    notifyListeners();
+  }
+
+  void toggleExplicitFilter() {
+    explicitFilter = !explicitFilter;
+    notifyListeners();
+  }
+
+  static String formatDuration(num totalSeconds) {
+    final sec = max(0, totalSeconds.floor());
+    final m = sec ~/ 60;
+    final s = sec % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  void _startTimer() {
+    _playbackTimer?.cancel();
+    _playbackTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (!isPlaying) return;
+      currentPositionSeconds += 0.5 * playbackSpeed;
+      _elapsedTicks++;
+      if (_elapsedTicks % 24 == 0) {
+        minutesListened++;
+      }
+
+      if (sleepTimerSeconds > 0 && _elapsedTicks % 2 == 0) {
+        sleepTimerSeconds = max(0, sleepTimerSeconds - 1);
+        if (sleepTimerSeconds == 0) {
+          isPlaying = false;
+          _stopTimer();
+          notifyListeners();
+          return;
+        }
+      }
+
+      if (currentPositionSeconds >= currentTrack.durationSeconds) {
+        if (sleepEndOfTrack) {
+          sleepEndOfTrack = false;
+          isPlaying = false;
+          currentPositionSeconds = 0;
+          _stopTimer();
+        } else if (repeatMode == PlaybackRepeatMode.one) {
+          currentPositionSeconds = 0;
+        } else if (repeatMode == PlaybackRepeatMode.all || autoplaySimilar) {
+          nextTrack();
+          return;
+        } else {
+          isPlaying = false;
+          currentPositionSeconds = 0;
+          _stopTimer();
+        }
+      }
+      notifyListeners();
+    });
+  }
+
+  void _stopTimer() {
+    _playbackTimer?.cancel();
+    _playbackTimer = null;
+  }
+
+  @override
+  void dispose() {
+    _stopTimer();
+    youtubeService.dispose();
+    super.dispose();
+  }
+}
