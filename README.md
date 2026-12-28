@@ -5,7 +5,7 @@ A mobile-first music streaming app inspired by **Spotify**, **JioSaavn**, and **
 ## Live App & Android APK
 
 - **Web App (GitHub Pages)**: [https://saurabh-tuc.github.io/song-ss-app/](https://saurabh-tuc.github.io/song-ss-app/)
-- **Android APK Download**: [Releases → v1.0.0 (`Song.ss.apk`)](https://github.com/Saurabh-TUC/song-ss-app/releases/latest)
+- **Android APK Download**: [Download `Song.ss.apk` (49.9 MB)](https://saurabh-tuc.github.io/song-ss-app/downloads/Song.ss.apk)
 
 ## Key Features
 
