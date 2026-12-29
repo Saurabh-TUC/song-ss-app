@@ -24,18 +24,48 @@ void main() {
       controller.dispose();
     });
 
-    test('switching tracks switches audio source and parses iTunes previews', () {
+    test('routes H/Hr/Bh tracks to full YouTube player and switches fallback audio', () {
+      // Every Hindi, Haryanvi & Bhojpuri seed track has a verified YouTube video ID
+      final regional = controller.allTracks.where(
+        (t) =>
+            t.language == 'Hindi' ||
+            t.language == 'Haryanvi' ||
+            t.language == 'Bhojpuri',
+      );
+      expect(regional, isNotEmpty);
+      for (final track in regional) {
+        expect(track.youtubeVideoId, isNotNull,
+            reason: '${track.id} (${track.title}) missing youtubeVideoId');
+        expect(track.youtubeVideoId!.isNotEmpty, isTrue);
+      }
+
+      // Playing a Hindi/Haryanvi/Bhojpuri track opens full-length YouTube playback
       controller.playTrack('hi_1951');
-      final firstSource = controller.audioService.activeSourceKey;
-      expect(firstSource, 'audio/hindi_golden.wav');
+      expect(controller.isPlayingFullSong, isTrue);
+      expect(controller.currentTrack.youtubeVideoId, 'Q3Sy8rdD_3Y');
+
+      controller.syncExternalProgress(12, 245);
+      expect(controller.effectiveDurationSeconds, 245);
+      final nonceBefore = controller.seekNonce;
+      controller.seekTo(230);
+      expect(controller.currentPositionSeconds, 230);
+      expect(controller.pendingSeekSeconds, 230);
+      expect(controller.seekNonce, nonceBefore + 1);
 
       controller.playTrack('hr_2026');
-      final secondSource = controller.audioService.activeSourceKey;
-      expect(secondSource, 'audio/haryanvi_dj.wav');
-      expect(secondSource, isNot(firstSource));
+      expect(controller.isPlayingFullSong, isTrue);
+      expect(controller.currentTrack.youtubeVideoId, isNot('Q3Sy8rdD_3Y'));
 
-      controller.playTrack('bh_1986');
-      expect(controller.audioService.activeSourceKey, 'audio/bhojpuri_folk.wav');
+      // Tracks without youtubeVideoId fall back to unique per-track audio assets
+      controller.playTrack('pb_2026');
+      final firstFallback = controller.audioService.activeSourceKey;
+      expect(controller.isPlayingFullSong, isFalse);
+      expect(firstFallback, isNotNull);
+
+      controller.playTrack('en_2026');
+      final secondFallback = controller.audioService.activeSourceKey;
+      expect(secondFallback, isNotNull);
+      expect(secondFallback, isNot(firstFallback));
 
       final parsed = ItunesMusicService.parseSearchResponse(
         {

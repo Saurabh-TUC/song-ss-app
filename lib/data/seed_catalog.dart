@@ -74,6 +74,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'HD Remaster',
     sizeMb: 6.4,
     explicit: false,
+    youtubeVideoId: 'Q3Sy8rdD_3Y',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '1950s Bollywood Golden Era', translation: 'Music: Shankar-Jaikishan · Lyrics: Shailendra'),
       LyricLine(timestampSeconds: 20, text: 'Stream full song on YouTube / YT Music', translation: 'Classic film soundtrack (1951)'),
@@ -97,6 +98,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'HD Remaster',
     sizeMb: 8.8,
     explicit: false,
+    youtubeVideoId: 'xkl1QwNEuYs',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'Iconic monsoon duet from Shree 420 (1955)', translation: 'Music: Shankar-Jaikishan'),
       LyricLine(timestampSeconds: 25, text: 'Tap YouTube / YT Music to listen', translation: 'Timeless Hindi cinema classic'),
@@ -120,6 +122,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'HD Remaster',
     sizeMb: 12.1,
     explicit: false,
+    youtubeVideoId: 'fhT2rw9atV0',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '1960s masterpiece composed by Naushad', translation: 'Lyrics: Shakeel Badayuni'),
       LyricLine(timestampSeconds: 30, text: 'Open official stream on YouTube Music', translation: 'Mughal-e-Azam (1960)'),
@@ -143,6 +146,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'HD Remaster',
     sizeMb: 10.2,
     explicit: false,
+    youtubeVideoId: 'UUMoHjsbV1s',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'S.D. Burman & Kishore Kumar classic (1969)', translation: 'Aradhana soundtrack'),
       LyricLine(timestampSeconds: 30, text: 'Tap YT Music to play the official audio', translation: 'Evergreen 60s anthem'),
@@ -166,6 +170,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'HD Remaster',
     sizeMb: 10.9,
     explicit: false,
+    youtubeVideoId: 'AMuRRXCuy-4',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '1970s eternal love ballad (1973)', translation: 'Music: Kalyanji-Anandji'),
       LyricLine(timestampSeconds: 28, text: 'Listen on YouTube / YouTube Music', translation: 'Blackmail soundtrack'),
@@ -189,6 +194,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'HD Remaster',
     sizeMb: 9.0,
     explicit: false,
+    youtubeVideoId: 'GQLnC6ds44k',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '1980s gem by R.D. Burman & Gulzar (1983)', translation: 'From the film Masoom'),
       LyricLine(timestampSeconds: 28, text: 'Open official stream on YouTube Music', translation: 'Timeless introspective melody'),
@@ -212,6 +218,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: '320 kbps HD',
     sizeMb: 10.1,
     explicit: false,
+    youtubeVideoId: 'cNV5hLSa9H8',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '90s Bollywood mustard-fields icon (1995)', translation: 'Music: Jatin-Lalit · Lyrics: Anand Bakshi'),
       LyricLine(timestampSeconds: 30, text: 'Stream full song on YouTube / YT Music', translation: 'DDLJ soundtrack'),
@@ -235,6 +242,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: '320 kbps HD',
     sizeMb: 10.6,
     explicit: false,
+    youtubeVideoId: 'mt9xg0mmt28',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '2000s acoustic anthem by Pritam (2007)', translation: 'Lyrics: Irshad Kamil'),
       LyricLine(timestampSeconds: 30, text: 'Tap YouTube / YT Music for official audio', translation: 'Jab We Met'),
@@ -258,6 +266,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'Lossless HD',
     sizeMb: 14.2,
     explicit: false,
+    youtubeVideoId: 'IJq0yyWug1k',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '2010s defining ballad by Mithoon (2013)', translation: 'Aashiqui 2 soundtrack'),
       LyricLine(timestampSeconds: 30, text: 'Tap YouTube / YT Music to stream', translation: 'Arijit Singh breakthrough classic'),
@@ -281,6 +290,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: '320 kbps HD',
     sizeMb: 8.8,
     explicit: false,
+    youtubeVideoId: 'ElZfdU54Cp8',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '2020s streaming phenomenon (2022)', translation: 'Lyrics: Amitabh Bhattacharya'),
       LyricLine(timestampSeconds: 30, text: 'Stream full song on YouTube / YT Music', translation: 'Bhediya soundtrack'),
@@ -304,6 +314,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'Lossless HD',
     sizeMb: 9.4,
     explicit: false,
+    youtubeVideoId: '4jO8EWJutfE',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'Latest 2026 Hindi release', translation: 'Lyrics: Kumaar · Music: Pritam'),
       LyricLine(timestampSeconds: 28, text: 'Sync YouTube Data API v3 for fresh drops', translation: 'Updated automatically from YouTube'),
@@ -329,6 +340,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'Archive HD',
     sizeMb: 9.2,
     explicit: false,
+    youtubeVideoId: 'CIqqftZRPIA',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'Traditional Haryanvi Ragni & Sang heritage', translation: '1950s folk roots preserved on YouTube'),
       LyricLine(timestampSeconds: 28, text: 'Tap YouTube to browse historic Ragni recordings', translation: 'Cultural archive'),
@@ -352,6 +364,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'HD Remaster',
     sizeMb: 8.1,
     explicit: false,
+    youtubeVideoId: 'GYDdl1g-LTk',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'Evergreen 1980s Haryanvi folk favorite', translation: 'Classic regional cassette era'),
       LyricLine(timestampSeconds: 26, text: 'Open official upload on YouTube Music', translation: 'Tap YT button below'),
@@ -375,6 +388,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: '320 kbps HD',
     sizeMb: 7.4,
     explicit: false,
+    youtubeVideoId: 'ou-litQ9hWQ',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '2010s Haryanvi party phenomenon', translation: 'Raju Punjabi & Sheenam Katholic'),
       LyricLine(timestampSeconds: 28, text: 'Stream full song on YouTube / YT Music', translation: 'High-energy DJ beat'),
@@ -398,6 +412,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: '320 kbps HD',
     sizeMb: 7.6,
     explicit: false,
+    youtubeVideoId: 'mh5J7pV1hJE',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'Chart-topping Haryanvi dance anthem', translation: 'Popularized nationwide on stage & YouTube'),
       LyricLine(timestampSeconds: 28, text: 'Open official video on YouTube', translation: '2010s Haryanvi classic'),
@@ -421,6 +436,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: '320 kbps HD',
     sizeMb: 6.5,
     explicit: false,
+    youtubeVideoId: 'CZt-rVn2BJs',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'Billion-view Haryanvi global hit (2020)', translation: 'Sung by Renuka Panwar'),
       LyricLine(timestampSeconds: 24, text: 'Stream on YouTube / YouTube Music', translation: '2020s dance floor staple'),
@@ -518,6 +534,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'HD Remaster',
     sizeMb: 8.6,
     explicit: false,
+    youtubeVideoId: '4x_gbfsgqNo',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'Iconic title song from the first Bhojpuri film (1963)', translation: 'Music: Chitragupt · Lyrics: Shailendra'),
       LyricLine(timestampSeconds: 26, text: 'Open official upload on YouTube / YT Music', translation: 'Landmark of Bhojpuri cinema'),
@@ -541,6 +558,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'Archive HD',
     sizeMb: 9.1,
     explicit: false,
+    youtubeVideoId: 'BvmdXp1aa0k',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '1970s Purbi, Sohar & Birha traditions', translation: 'Discover historic uploads on YouTube'),
       LyricLine(timestampSeconds: 26, text: 'Tap YouTube Music for full archival playlists', translation: 'Bhojpuri roots'),
@@ -612,6 +630,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: '320 kbps HD',
     sizeMb: 7.9,
     explicit: false,
+    youtubeVideoId: '2Mv8UOiyTq0',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '2000s breakout Bhojpuri pop classic', translation: 'Sung by Manoj Tiwari'),
       LyricLine(timestampSeconds: 26, text: 'Open official stream on YouTube Music', translation: 'Decade-defining Bhojpuri hit'),
@@ -635,6 +654,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: '320 kbps HD',
     sizeMb: 7.8,
     explicit: false,
+    youtubeVideoId: 'Gr8G_ldltDE',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: 'Global Bhojpuri viral dance anthem', translation: 'Sung by Pawan Singh'),
       LyricLine(timestampSeconds: 26, text: 'Tap YouTube / YT Music to play official audio', translation: '2010s viral icon'),
@@ -658,6 +678,7 @@ const List<Track> kSeedTracks = [
     qualityLabel: 'YouTube HD',
     sizeMb: 7.2,
     explicit: false,
+    youtubeVideoId: 'ffaqVXuWO9o',
     lyrics: [
       LyricLine(timestampSeconds: 0, text: '2020s Bhojpuri chart-topper', translation: 'Khesari Lal Yadav & Shilpi Raj'),
       LyricLine(timestampSeconds: 24, text: 'Stream full track via YouTube / YT Music', translation: '2020s hit'),

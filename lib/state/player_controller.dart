@@ -39,6 +39,21 @@ class PlayerController extends ChangeNotifier {
   final Map<String, String> _artworkUrlCache = {};
   bool isLoadingAudio = false;
   bool isPlayingRealStream = false;
+  bool isPlayingFullSong = false;
+  double externalDurationSeconds = 0;
+  double pendingSeekSeconds = 0;
+  int seekNonce = 0;
+
+  /// Active track duration, preferring the real YouTube IFrame duration
+  /// when playing a full-length official song.
+  double get effectiveDurationSeconds =>
+      (isPlayingFullSong && externalDurationSeconds > 0)
+          ? externalDurationSeconds
+          : currentTrack.durationSeconds.toDouble();
+
+  /// Optional UI callback registered by MainShell to auto-open NowPlayingSheet
+  /// when a full-length YouTube track starts playing.
+  VoidCallback? onOpenFullPlayer;
 
   // Navigation & filters
   int selectedTab = 0;
@@ -357,14 +372,16 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Plays [trackId], immediately canceling any previous audio stream,
-  /// resolving that EXACT song's real studio preview URL online (with cache),
-  /// and falling back to the track's bundled WAV preview if offline.
+  /// Plays [trackId], immediately canceling any previous audio stream.
+  /// - If the track has a verified `youtubeVideoId`, plays the **complete full-length
+  ///   official song** inside the embedded YouTube IFrame Player (`NowPlayingSheet`).
+  /// - Otherwise resolves a studio preview via iTunes Search API (with offline WAV fallback).
   void playTrack(String trackId, {RadioStation? station}) {
     final changedTrack = currentTrackId != trackId;
     if (changedTrack) {
       currentTrackId = trackId;
       currentPositionSeconds = 0;
+      externalDurationSeconds = 0;
       tracksPlayedCount++;
       if (!_queue.contains(trackId)) {
         _queue.insert(0, trackId);
@@ -373,10 +390,24 @@ class PlayerController extends ChangeNotifier {
     isRadioMode = station != null;
     activeStation = station;
     isPlaying = true;
-    _startTimer();
 
     final reqId = ++_playbackRequestId;
     final track = currentTrack;
+
+    // Prefer COMPLETE FULL-LENGTH official song inside in-app YouTube player!
+    if (track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty) {
+      _stopTimer();
+      unawaited(audioService.stop());
+      isPlayingFullSong = true;
+      isPlayingRealStream = true;
+      isLoadingAudio = false;
+      notifyListeners();
+      onOpenFullPlayer?.call();
+      return;
+    }
+
+    isPlayingFullSong = false;
+    _startTimer();
     final knownUrl = previewUrlForTrack(track);
 
     if (knownUrl != null) {
@@ -409,13 +440,50 @@ class PlayerController extends ChangeNotifier {
       return;
     }
 
-    // Stop previous track cleanly while fetching this exact song's real studio audio!
     isLoadingAudio = true;
     isPlayingRealStream = false;
     unawaited(audioService.stop());
     notifyListeners();
 
     unawaited(_resolveAndPlayTrack(reqId, track));
+  }
+
+  /// Called by the embedded YouTube IFrame Player to keep progress & lyrics synced.
+  void syncExternalProgress(double seconds, double duration) {
+    currentPositionSeconds = seconds;
+    if (duration > 0) externalDurationSeconds = duration;
+    notifyListeners();
+  }
+
+  void setExternalPlaying(bool playing) {
+    if (isPlaying == playing) return;
+    isPlaying = playing;
+    notifyListeners();
+  }
+
+  void handleExternalTrackEnded() {
+    if (sleepEndOfTrack) {
+      sleepEndOfTrack = false;
+      isPlaying = false;
+      currentPositionSeconds = 0;
+      notifyListeners();
+      return;
+    }
+    if (repeatMode == PlaybackRepeatMode.one) {
+      currentPositionSeconds = 0;
+      pendingSeekSeconds = 0;
+      seekNonce++;
+      isPlaying = true;
+      notifyListeners();
+      return;
+    }
+    if (repeatMode == PlaybackRepeatMode.all || autoplaySimilar) {
+      nextTrack();
+    } else {
+      isPlaying = false;
+      currentPositionSeconds = 0;
+      notifyListeners();
+    }
   }
 
   Future<void> _resolveAndPlayTrack(int reqId, Track track) async {
@@ -460,6 +528,12 @@ class PlayerController extends ChangeNotifier {
 
   void togglePlayPause() {
     isPlaying = !isPlaying;
+    if (isPlayingFullSong) {
+      // Embedded YouTube player listens to isPlaying and calls play/pause directly.
+      notifyListeners();
+      if (isPlaying) onOpenFullPlayer?.call();
+      return;
+    }
     if (isPlaying) {
       _startTimer();
       final track = currentTrack;
@@ -503,6 +577,10 @@ class PlayerController extends ChangeNotifier {
   void previousTrack() {
     if (currentPositionSeconds > 4) {
       currentPositionSeconds = 0;
+      if (isPlayingFullSong) {
+        pendingSeekSeconds = 0;
+        seekNonce++;
+      }
       notifyListeners();
       return;
     }
@@ -512,8 +590,13 @@ class PlayerController extends ChangeNotifier {
   }
 
   void seekTo(double seconds) {
-    currentPositionSeconds =
-        seconds.clamp(0, currentTrack.durationSeconds.toDouble());
+    final maxDuration =
+        effectiveDurationSeconds > 0 ? effectiveDurationSeconds : 1.0;
+    currentPositionSeconds = seconds.clamp(0.0, maxDuration);
+    if (isPlayingFullSong) {
+      pendingSeekSeconds = currentPositionSeconds;
+      seekNonce++;
+    }
     notifyListeners();
   }
 

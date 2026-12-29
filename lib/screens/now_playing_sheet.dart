@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/music_models.dart';
 import '../state/player_controller.dart';
 import '../widgets/shared_modals.dart';
+import '../widgets/youtube_full_player.dart';
 
 class NowPlayingSheet extends StatelessWidget {
   const NowPlayingSheet({super.key, required this.controller});
@@ -75,7 +76,9 @@ class NowPlayingSheet extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    controller.audioQuality,
+                                    track.youtubeVideoId != null
+                                        ? 'Full Official Song'
+                                        : controller.audioQuality,
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
@@ -119,39 +122,53 @@ class NowPlayingSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         Expanded(
-                          child: switch (controller.nowPlayingTab) {
-                            NowPlayingTab.cover => Center(
-                                child: AspectRatio(
-                                  aspectRatio: 1,
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(14),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(28),
-                                      child: controller.artworkForTrack(track) !=
-                                              null
-                                          ? Image.network(
-                                              controller
-                                                  .artworkForTrack(track)!,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, _, _) =>
-                                                  Image.asset(
-                                                track.coverAsset,
-                                                fit: BoxFit.cover,
-                                              ),
-                                            )
-                                          : Image.asset(
-                                              track.coverAsset,
-                                              fit: BoxFit.cover,
-                                            ),
+                          child: IndexedStack(
+                            index: controller.nowPlayingTab.index,
+                            children: [
+                              track.youtubeVideoId != null
+                                  ? Center(
+                                      child: AspectRatio(
+                                        aspectRatio: 16 / 9,
+                                        child: YouTubeFullPlayerView(
+                                          videoId: track.youtubeVideoId!,
+                                          controller: controller,
+                                        ),
+                                      ),
+                                    )
+                                  : Center(
+                                      child: AspectRatio(
+                                        aspectRatio: 1,
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(14),
+                                          child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(28),
+                                            child: controller
+                                                        .artworkForTrack(track) !=
+                                                    null
+                                                ? Image.network(
+                                                    controller
+                                                        .artworkForTrack(track)!,
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder: (_, _, _) =>
+                                                        Image.asset(
+                                                      track.coverAsset,
+                                                      fit: BoxFit.cover,
+                                                    ),
+                                                  )
+                                                : Image.asset(
+                                                    track.coverAsset,
+                                                    fit: BoxFit.cover,
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              ),
-                            NowPlayingTab.visualizer =>
-                              _SpectrumView(controller: controller, track: track),
-                            NowPlayingTab.lyrics =>
+                              _SpectrumView(
+                                  controller: controller, track: track),
                               _LyricsView(controller: controller, track: track),
-                          },
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 10),
                         Row(
@@ -183,11 +200,13 @@ class NowPlayingSheet extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    controller.isLoadingAudio
-                                        ? 'Loading real song audio...'
-                                        : controller.isPlayingRealStream
-                                            ? 'Studio audio preview · Tap YT for full song'
-                                            : 'Offline preview · Tap YT for full official song',
+                                    track.youtubeVideoId != null
+                                        ? 'Playing complete official song via YouTube'
+                                        : controller.isLoadingAudio
+                                            ? 'Loading real song audio...'
+                                            : controller.isPlayingRealStream
+                                                ? 'Studio preview (30s) · Tap YT for full song'
+                                                : 'Offline preview · Tap YT for full song',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -264,35 +283,51 @@ class NowPlayingSheet extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Slider(
-                          value: controller.currentPositionSeconds
-                              .clamp(0.0, track.durationSeconds.toDouble()),
-                          max: track.durationSeconds.toDouble(),
-                          onChanged: controller.seekTo,
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                PlayerController.formatDuration(
-                                    controller.currentPositionSeconds),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: cs.onSurface.withValues(alpha: 0.65),
+                        Builder(
+                          builder: (_) {
+                            final totalDuration =
+                                controller.effectiveDurationSeconds > 0
+                                    ? controller.effectiveDurationSeconds
+                                    : 1.0;
+                            return Column(
+                              children: [
+                                Slider(
+                                  value: controller.currentPositionSeconds
+                                      .clamp(0.0, totalDuration),
+                                  max: totalDuration,
+                                  onChanged: controller.seekTo,
                                 ),
-                              ),
-                              Text(
-                                PlayerController.formatDuration(
-                                    track.durationSeconds),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: cs.onSurface.withValues(alpha: 0.65),
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 6),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        PlayerController.formatDuration(
+                                            controller.currentPositionSeconds),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: cs.onSurface
+                                              .withValues(alpha: 0.65),
+                                        ),
+                                      ),
+                                      Text(
+                                        PlayerController.formatDuration(
+                                            totalDuration),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: cs.onSurface
+                                              .withValues(alpha: 0.65),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 6),
                         Row(

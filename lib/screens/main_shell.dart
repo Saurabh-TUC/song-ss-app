@@ -9,41 +9,67 @@ import 'profile_screen.dart';
 import 'radio_screen.dart';
 import 'search_screen.dart';
 
-class MainShell extends StatelessWidget {
+class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.controller});
 
   final PlayerController controller;
 
-  void _openNowPlaying(BuildContext context) {
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  bool _isNowPlayingOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.onOpenFullPlayer = _openNowPlaying;
+  }
+
+  @override
+  void dispose() {
+    if (widget.controller.onOpenFullPlayer == _openNowPlaying) {
+      widget.controller.onOpenFullPlayer = null;
+    }
+    super.dispose();
+  }
+
+  void _openNowPlaying() {
+    if (_isNowPlayingOpen || !mounted) return;
+    _isNowPlayingOpen = true;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.94,
-        child: NowPlayingSheet(controller: controller),
+        child: NowPlayingSheet(controller: widget.controller),
       ),
-    );
+    ).whenComplete(() {
+      _isNowPlayingOpen = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return ListenableBuilder(
       listenable: controller,
       builder: (_, _) {
         final screens = [
           HomeScreen(
             controller: controller,
-            onOpenNowPlaying: () => _openNowPlaying(context),
+            onOpenNowPlaying: _openNowPlaying,
           ),
           SearchScreen(controller: controller),
           RadioScreen(
             controller: controller,
-            onOpenNowPlaying: () => _openNowPlaying(context),
+            onOpenNowPlaying: _openNowPlaying,
           ),
           LibraryScreen(
             controller: controller,
-            onOpenNowPlaying: () => _openNowPlaying(context),
+            onOpenNowPlaying: _openNowPlaying,
           ),
           ProfileScreen(controller: controller),
         ];
@@ -60,7 +86,7 @@ class MainShell extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: MiniPlayer(
                     controller: controller,
-                    onExpand: () => _openNowPlaying(context),
+                    onExpand: _openNowPlaying,
                   ),
                 ),
               ],
