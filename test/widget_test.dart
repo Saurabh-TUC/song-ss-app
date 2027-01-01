@@ -6,6 +6,8 @@ import 'package:song_ss/services/app_update_service.dart';
 import 'package:song_ss/services/audio_playback_service.dart';
 import 'package:song_ss/services/audius_music_service.dart';
 import 'package:song_ss/services/itunes_music_service.dart';
+import 'package:song_ss/services/jamendo_music_service.dart';
+import 'package:song_ss/services/spotify_service.dart';
 import 'package:song_ss/services/youtube_link_importer.dart';
 import 'package:song_ss/services/youtube_music_service.dart';
 import 'package:song_ss/state/player_controller.dart';
@@ -315,9 +317,127 @@ void main() {
       expect(result.tracks[1].year, 1978);
       expect(result.tracks[1].decade, '1970s');
     });
+
+    test('JamendoMusicService parses full-length royalty-free MP3 tracks', () {
+      final tracks = JamendoMusicService.parseTracksResponse(
+        {
+          'headers': {'status': 'success'},
+          'results': [
+            {
+              'id': '12345',
+              'name': 'Sunset Acoustic',
+              'artist_name': 'Indie Band',
+              'album_name': 'Open Skies',
+              'duration': 212,
+              'releasedate': '2025-07-10',
+              'audio': 'https://mp3d.jamendo.com/?trackid=12345',
+              'album_image': 'https://usercontent.jamendo.com/12345.jpg',
+              'musicinfo': {
+                'tags': {
+                  'genres': ['acoustic']
+                }
+              },
+            },
+            {
+              'id': '99',
+              'name': 'Short Bumper',
+              'duration': 15,
+              'audio': 'https://mp3d.jamendo.com/?trackid=99',
+            },
+          ],
+        },
+        fallbackLanguage: 'English',
+      );
+      expect(tracks.length, 1);
+      final t = tracks.first;
+      expect(t.id, 'jm_12345');
+      expect(t.isFromJamendo, isTrue);
+      expect(t.supportsLockScreen, isTrue);
+      expect(t.isFullLength, isTrue);
+      expect(t.sourceBadgeLabel, 'JAMENDO');
+      expect(t.year, 2025);
+    });
+
+    test('SpotifyService parses commercial catalog search & builds OAuth URL', () {
+      final sp = SpotifyService(clientId: 'abc_client_id');
+      final authUrl = sp.buildAuthorizeUrl();
+      expect(authUrl, contains('accounts.spotify.com/authorize'));
+      expect(authUrl, contains('client_id=abc_client_id'));
+      expect(authUrl, contains('songss%3A%2F%2Fcallback'));
+      sp.dispose();
+
+      final tracks = SpotifyService.parseSearchResponse({
+        'tracks': {
+          'items': [
+            {
+              'id': 'spTrack1',
+              'name': 'Kesariya',
+              'duration_ms': 268000,
+              'artists': [
+                {'name': 'Arijit Singh'},
+                {'name': 'Pritam'},
+              ],
+              'album': {
+                'name': 'Brahmastra',
+                'release_date': '2022-07-17',
+                'images': [
+                  {'url': 'https://i.scdn.co/image/cover.jpg'}
+                ],
+              },
+              'external_urls': {
+                'spotify': 'https://open.spotify.com/track/spTrack1'
+              },
+            }
+          ]
+        }
+      });
+      expect(tracks.length, 1);
+      final t = tracks.first;
+      expect(t.id, 'sp_spTrack1');
+      expect(t.isFromSpotify, isTrue);
+      expect(t.sourceBadgeLabel, 'SPOTIFY');
+      expect(t.spotifySearchUrl, 'https://open.spotify.com/track/spTrack1');
+      expect(t.artist, 'Arijit Singh, Pritam');
+      expect(t.year, 2022);
+    });
+
+    test('Archive source flags and PlayerController.toggleSource work cleanly', () {
+      final ia = Track(
+        id: 'ia_demo',
+        title: 'Public Domain Raga',
+        artist: 'Open Archive',
+        album: 'Internet Archive Audio',
+        language: 'Classical',
+        genre: 'Open Archive',
+        mood: 'Full MP3',
+        durationSeconds: 300,
+        year: 2026,
+        coverAsset: 'assets/images/retro.jpg',
+        accentColor: const Color(0xFF0EA5E9),
+        bpm: 90,
+        playsLabel: 'Archive',
+        trendRank: 60,
+        qualityLabel: 'Full MP3 · Archive',
+        sizeMb: 0,
+        explicit: false,
+        streamUrl: 'https://archive.org/download/demo/raga.mp3',
+        externalUrl: 'https://archive.org/details/demo',
+        source: 'archive',
+        lyrics: const [],
+      );
+      expect(ia.isFromArchive, isTrue);
+      expect(ia.supportsLockScreen, isTrue);
+      expect(ia.sourceBadgeLabel, 'ARCHIVE');
+
+      expect(controller.enabledSources.contains('jamendo'), isTrue);
+      controller.toggleSource('jamendo');
+      expect(controller.enabledSources.contains('jamendo'), isFalse);
+      controller.toggleSource('jamendo');
+      expect(controller.enabledSources.contains('jamendo'), isTrue);
+    });
   });
 
-  testWidgets('Song.ss v2.2 renders clean Home, Sync button, Filter sheet, Update button, and all 5 tabs',
+  testWidgets('Song.ss v2.3 renders clean Home, Sources Hub, Filter sheet, Update button, and all 5 tabs',
       (tester) async {
     await tester.pumpWidget(const SongSsApp(autoLoadLiveCatalog: false));
     await tester.pump();
@@ -325,6 +445,16 @@ void main() {
     expect(find.text('Sync'), findsOneWidget);
     expect(find.text('Filter'), findsOneWidget);
     expect(find.text('Paste YT Link'), findsOneWidget);
+
+    await tester.tap(find.text('Sync'));
+    await tester.pumpAndSettle();
+    expect(find.text('All Music Streaming Sources'), findsOneWidget);
+    expect(find.text('Audius'), findsOneWidget);
+    expect(find.text('Jamendo'), findsOneWidget);
+    expect(find.text('Spotify SDK / Web API'), findsOneWidget);
+    expect(find.text('Sync All'), findsOneWidget);
+    Navigator.of(tester.element(find.text('All Music Streaming Sources'))).pop();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();

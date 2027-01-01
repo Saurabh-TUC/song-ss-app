@@ -246,14 +246,16 @@ class ProfileScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'All Songs · Sync & Import',
+                            'All Music Sources · Sync Hub',
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 15,
                             ),
                           ),
                           Text(
-                            '$lockCount Audius MP3 (lock-screen) · ${controller.youtubeService.hasApiKey ? "YT API Key Active" : "Add YT Key for unlimited search"}',
+                            '$lockCount Lock-Screen MP3 (Audius/Jamendo/Archive) · '
+                            '${controller.spotifyService.isConnected ? "Spotify On" : "Spotify Ready"} · '
+                            '${controller.youtubeService.hasApiKey ? "YT Key On" : "YT Link Ready"}',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: cs.onSurface.withValues(alpha: 0.65),
@@ -275,8 +277,8 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       onPressed: () =>
                           showYouTubeSyncSheet(context, controller),
-                      icon: const Icon(Icons.sync_rounded, size: 17),
-                      label: const Text('Sync / API Key'),
+                      icon: const Icon(Icons.hub_rounded, size: 17),
+                      label: const Text('All Sources'),
                     ),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -291,9 +293,9 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Audius MP3 songs keep playing with your Android screen locked. '
-                  'Add your YouTube Data API v3 key once (saved permanently) to '
-                  'search & play ALL YouTube / YT Music songs in any language.',
+                  'Stream full-length songs from Audius, Jamendo & Internet Archive '
+                  'with Android screen-lock controls. Connect Spotify (Premium for full '
+                  'playback) or YouTube Data API v3 once to search & sync globally.',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: cs.onSurface.withValues(alpha: 0.62),

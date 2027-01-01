@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 /// Published release metadata constants (kept in sync with `pubspec.yaml`).
-const String kAppVersion = '2.2.0';
-const int kAppBuildNumber = 7;
+const String kAppVersion = '2.3.0';
+const int kAppBuildNumber = 8;
 const String kRepoUrl = 'https://github.com/Saurabh-TUC/song-ss-app';
 const String kReleasesUrl = 'https://github.com/Saurabh-TUC/song-ss-app/releases';
 const String kVersionCheckUrl =

@@ -7,21 +7,30 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/seed_catalog.dart';
 import '../models/music_models.dart';
 import '../services/app_update_service.dart';
+import '../services/archive_music_service.dart';
 import '../services/audio_playback_service.dart';
 import '../services/audius_music_service.dart';
 import '../services/itunes_music_service.dart';
+import '../services/jamendo_music_service.dart';
 import '../services/songss_audio_handler.dart';
+import '../services/spotify_service.dart';
 import '../services/youtube_link_importer.dart';
 import '../services/youtube_music_service.dart';
 
 /// Central reactive controller for Song.ss (Android-first):
-/// - Play ANY song on YouTube / YouTube Music via zero-key link import or optional API key
-/// - Live full-length **Audius** open MP3 streaming with **Android screen-lock playback**
+/// - **Audius** (full-length MP3, lock-screen, free, no login)
+/// - **Jamendo** (full-length royalty-free MP3, lock-screen, free Client ID)
+/// - **Spotify SDK / Web API** (commercial catalog, Premium for full playback)
+/// - **YouTube & YT Music** (official embeds + Paste YT Link + optional API key)
+/// - **Internet Archive** (open/public-domain full MP3, lock-screen, free)
 /// - Direct in-app **GitHub repo Update checker** (`version.json` → APK)
 class PlayerController extends ChangeNotifier {
   PlayerController({
     YouTubeMusicService? youtubeService,
     AudiusMusicService? audiusService,
+    JamendoMusicService? jamendoService,
+    SpotifyService? spotifyService,
+    ArchiveMusicService? archiveService,
     ItunesMusicService? itunesService,
     AudioPlaybackService? audioService,
     YouTubeLinkImporter? linkImporter,
@@ -30,6 +39,9 @@ class PlayerController extends ChangeNotifier {
     this.resolveStreamsOnline = true,
   })  : youtubeService = youtubeService ?? YouTubeMusicService(),
         audiusService = audiusService ?? AudiusMusicService(),
+        jamendoService = jamendoService ?? JamendoMusicService(),
+        spotifyService = spotifyService ?? SpotifyService(),
+        archiveService = archiveService ?? ArchiveMusicService(),
         itunesService = itunesService ?? ItunesMusicService(),
         audioService = audioService ?? AudioPlaybackService(),
         linkImporter = linkImporter ?? YouTubeLinkImporter(),
@@ -70,9 +82,15 @@ class PlayerController extends ChangeNotifier {
   }
 
   static const String _prefYtApiKey = 'songss_youtube_api_key';
+  static const String _prefJamendoId = 'songss_jamendo_client_id';
+  static const String _prefSpotifyId = 'songss_spotify_client_id';
+  static const String _prefSpotifyToken = 'songss_spotify_access_token';
 
   final YouTubeMusicService youtubeService;
   final AudiusMusicService audiusService;
+  final JamendoMusicService jamendoService;
+  final SpotifyService spotifyService;
+  final ArchiveMusicService archiveService;
   final ItunesMusicService itunesService;
   final AudioPlaybackService audioService;
   final YouTubeLinkImporter linkImporter;
@@ -83,6 +101,14 @@ class PlayerController extends ChangeNotifier {
   Timer? _playbackTimer;
   double volume = 0.85;
   int _playbackRequestId = 0;
+
+  final Set<String> enabledSources = {
+    'audius',
+    'jamendo',
+    'spotify',
+    'youtube',
+    'archive',
+  };
 
   // In-app GitHub repo update state
   bool isCheckingUpdate = false;
@@ -305,21 +331,48 @@ class PlayerController extends ChangeNotifier {
     return list;
   }
 
+  void toggleSource(String sourceId) {
+    if (!enabledSources.remove(sourceId)) {
+      enabledSources.add(sourceId);
+    }
+    notifyListeners();
+  }
+
+  void setJamendoClientId(String id) {
+    final trimmed = id.trim();
+    jamendoService.clientId = trimmed;
+    unawaited(_persistPref(_prefJamendoId, trimmed));
+    notifyListeners();
+  }
+
+  void setSpotifyCredentials({
+    required String clientId,
+    required String accessToken,
+  }) {
+    final cid = clientId.trim();
+    final tok = accessToken.trim();
+    spotifyService.clientId = cid;
+    spotifyService.accessToken = tok;
+    unawaited(_persistPref(_prefSpotifyId, cid));
+    unawaited(_persistPref(_prefSpotifyToken, tok));
+    notifyListeners();
+  }
+
   void setYouTubeApiKey(String key) {
     final trimmed = key.trim();
     youtubeService.apiKey = trimmed;
     lastSyncError = null;
-    unawaited(_persistYouTubeApiKey(trimmed));
+    unawaited(_persistPref(_prefYtApiKey, trimmed));
     notifyListeners();
   }
 
-  Future<void> _persistYouTubeApiKey(String key) async {
+  Future<void> _persistPref(String key, String value) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (key.isEmpty) {
-        await prefs.remove(_prefYtApiKey);
+      if (value.isEmpty) {
+        await prefs.remove(key);
       } else {
-        await prefs.setString(_prefYtApiKey, key);
+        await prefs.setString(key, value);
       }
     } catch (_) {}
   }
@@ -327,10 +380,14 @@ class PlayerController extends ChangeNotifier {
   Future<void> _loadSavedPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final savedKey = prefs.getString(_prefYtApiKey);
-      if (savedKey != null && savedKey.isNotEmpty) {
-        youtubeService.apiKey = savedKey;
-      }
+      final yt = prefs.getString(_prefYtApiKey);
+      if (yt != null && yt.isNotEmpty) youtubeService.apiKey = yt;
+      final jm = prefs.getString(_prefJamendoId);
+      if (jm != null && jm.isNotEmpty) jamendoService.clientId = jm;
+      final spId = prefs.getString(_prefSpotifyId);
+      if (spId != null && spId.isNotEmpty) spotifyService.clientId = spId;
+      final spTok = prefs.getString(_prefSpotifyToken);
+      if (spTok != null && spTok.isNotEmpty) spotifyService.accessToken = spTok;
     } catch (_) {}
   }
 
@@ -370,19 +427,32 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Loads saved YouTube API key + pulls 60+ trending & regional full-length
-  /// **Audius** songs on startup so Song.ss opens with 100+ full-length tracks!
+  /// Loads saved keys + pulls live full-length tracks across **Audius** (and
+  /// Jamendo when configured) on launch so Song.ss opens rich & ready!
   Future<void> bootstrapLiveCatalog() async {
     if (!resolveStreamsOnline || isLoadingLiveCatalog) return;
     isLoadingLiveCatalog = true;
     notifyListeners();
     try {
       await _loadSavedPreferences();
-      final songs = await audiusService.fetchRegionalShowcase();
+      final songs = <Track>[];
+      final tasks = <Future<void>>[
+        if (enabledSources.contains('audius'))
+          audiusService
+              .fetchRegionalShowcase()
+              .then(songs.addAll)
+              .catchError((_) {}),
+        if (enabledSources.contains('jamendo') && jamendoService.hasClientId)
+          jamendoService
+              .searchTracks(query: '', limit: 15)
+              .then(songs.addAll)
+              .catchError((_) {}),
+      ];
+      await Future.wait(tasks);
       if (songs.isNotEmpty) {
         _mergeSyncedTracks(songs);
         lastSyncedAt = DateTime.now();
-        lastSyncSource = 'Audius Full-Length + YouTube';
+        lastSyncSource = 'Multi-Source Live Catalog';
         lastSyncQuery = 'Trending & Global';
       }
     } catch (_) {
@@ -393,9 +463,120 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Searches live online for **full-length playable songs** (Audius Open MP3
-  /// + optional YouTube Data API v3 when user provides a key) and merges them
-  /// into Song.ss immediately so users can discover & play far beyond 44 tracks.
+  /// Syncs **ALL enabled & connected sources** in parallel:
+  /// Audius · Jamendo · Spotify Web API · YouTube Data API v3 · Internet Archive.
+  Future<({int added, List<String> sources})> syncAllSources({
+    String keyword = '',
+  }) async {
+    isSyncingYouTube = true;
+    lastSyncError = null;
+    notifyListeners();
+    final q = keyword.trim();
+    final collected = <Track>[];
+    final sourcesUsed = <String>[];
+
+    try {
+      final futures = <Future<void>>[];
+
+      if (enabledSources.contains('audius')) {
+        futures.add(
+          (q.isEmpty
+                  ? audiusService.fetchRegionalShowcase()
+                  : audiusService.searchTracks(
+                      query: q,
+                      fallbackLanguage:
+                          selectedLanguage == 'All' ? 'Hindi' : selectedLanguage,
+                      limit: 20,
+                    ))
+              .then((list) {
+            if (list.isNotEmpty) {
+              collected.addAll(list);
+              sourcesUsed.add('Audius');
+            }
+          }).catchError((_) {}),
+        );
+      }
+
+      if (enabledSources.contains('jamendo') && jamendoService.hasClientId) {
+        futures.add(
+          jamendoService
+              .searchTracks(
+                query: q,
+                fallbackLanguage:
+                    selectedLanguage == 'All' ? 'English' : selectedLanguage,
+                limit: 15,
+              )
+              .then((list) {
+            if (list.isNotEmpty) {
+              collected.addAll(list);
+              sourcesUsed.add('Jamendo');
+            }
+          }).catchError((_) {}),
+        );
+      }
+
+      if (enabledSources.contains('spotify') &&
+          spotifyService.isConnected &&
+          q.isNotEmpty) {
+        futures.add(
+          spotifyService.searchTracks(query: q, limit: 15).then((list) {
+            if (list.isNotEmpty) {
+              collected.addAll(list);
+              sourcesUsed.add('Spotify');
+            }
+          }).catchError((_) {}),
+        );
+      }
+
+      if (enabledSources.contains('youtube') && youtubeService.hasApiKey) {
+        futures.add(
+          youtubeService
+              .searchMusic(
+                language: selectedLanguage,
+                decade: selectedDecade,
+                keyword: q,
+                order: q.isEmpty ? 'date' : 'relevance',
+              )
+              .then((res) {
+            if (res.tracks.isNotEmpty) {
+              collected.addAll(res.tracks);
+              sourcesUsed.add('YouTube');
+            }
+          }).catchError((_) {}),
+        );
+      }
+
+      if (enabledSources.contains('archive')) {
+        futures.add(
+          archiveService
+              .searchMusic(
+                query: q.isEmpty ? 'classical instrumental music' : q,
+                limit: 5,
+              )
+              .then((list) {
+            if (list.isNotEmpty) {
+              collected.addAll(list);
+              sourcesUsed.add('Archive');
+            }
+          }).catchError((_) {}),
+        );
+      }
+
+      await Future.wait(futures);
+      final added = _mergeSyncedTracks(collected);
+      lastSyncedAt = DateTime.now();
+      lastSyncSource =
+          sourcesUsed.isEmpty ? 'No new tracks' : sourcesUsed.join(' + ');
+      lastSyncQuery = q.isEmpty ? 'All Sources' : q;
+      return (added: added, sources: sourcesUsed);
+    } finally {
+      isSyncingYouTube = false;
+      notifyListeners();
+    }
+  }
+
+  /// Searches **all enabled & connected live sources** in parallel and merges
+  /// results right into the app!
   Future<List<Track>> searchOnline(String rawQuery) async {
     final q = rawQuery.trim();
     if (q.isEmpty) {
@@ -411,18 +592,27 @@ class PlayerController extends ChangeNotifier {
     try {
       final combined = <Track>[];
       final futures = <Future<void>>[
-        audiusService
-            .searchTracks(
-              query: q,
-              fallbackLanguage:
-                  selectedLanguage == 'All' ? 'Hindi' : selectedLanguage,
-              limit: 25,
-            )
-            .then(combined.addAll)
-            .catchError((_) {}),
-      ];
-      if (youtubeService.hasApiKey) {
-        futures.add(
+        if (enabledSources.contains('audius'))
+          audiusService
+              .searchTracks(
+                query: q,
+                fallbackLanguage:
+                    selectedLanguage == 'All' ? 'Hindi' : selectedLanguage,
+                limit: 20,
+              )
+              .then(combined.addAll)
+              .catchError((_) {}),
+        if (enabledSources.contains('jamendo') && jamendoService.hasClientId)
+          jamendoService
+              .searchTracks(query: q, limit: 12)
+              .then(combined.addAll)
+              .catchError((_) {}),
+        if (enabledSources.contains('spotify') && spotifyService.isConnected)
+          spotifyService
+              .searchTracks(query: q, limit: 12)
+              .then(combined.addAll)
+              .catchError((_) {}),
+        if (enabledSources.contains('youtube') && youtubeService.hasApiKey)
           youtubeService
               .searchMusic(
                 language: selectedLanguage,
@@ -432,8 +622,12 @@ class PlayerController extends ChangeNotifier {
               )
               .then((res) => combined.addAll(res.tracks))
               .catchError((_) {}),
-        );
-      }
+        if (enabledSources.contains('archive'))
+          archiveService
+              .searchMusic(query: q, limit: 4)
+              .then(combined.addAll)
+              .catchError((_) {}),
+      ];
       await Future.wait(futures);
       _mergeSyncedTracks(combined);
       onlineSearchResults = combined;
@@ -1160,6 +1354,9 @@ class PlayerController extends ChangeNotifier {
     _stopTimer();
     unawaited(audioService.dispose());
     audiusService.dispose();
+    jamendoService.dispose();
+    spotifyService.dispose();
+    archiveService.dispose();
     linkImporter.dispose();
     updateService.dispose();
     itunesService.dispose();

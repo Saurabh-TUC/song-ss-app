@@ -105,15 +105,36 @@ class TrackTile extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               color: cs.primary.withValues(alpha: 0.22),
-                              borderRadius: BorderRadius.circular(3),
+                              borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
-                              'LOCK · FULL',
+                              'LOCK · ${track.sourceBadgeLabel}',
                               style: TextStyle(
                                 fontSize: 8.5,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.2,
                                 color: cs.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                        ] else if (track.isFromSpotify) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4.5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1DB954)
+                                  .withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'SPOTIFY',
+                              style: TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF1DB954),
                               ),
                             ),
                           ),
@@ -126,14 +147,14 @@ class TrackTile extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               color: cs.primary.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(3),
+                              borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
-                              'FULL',
+                              'FULL · ${track.sourceBadgeLabel}',
                               style: TextStyle(
-                                fontSize: 9,
+                                fontSize: 8.5,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: 0.3,
+                                letterSpacing: 0.2,
                                 color: cs.primary,
                               ),
                             ),
@@ -147,7 +168,7 @@ class TrackTile extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               color: Colors.amber.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(3),
+                              borderRadius: BorderRadius.circular(4),
                             ),
                             child: const Text(
                               '30S',

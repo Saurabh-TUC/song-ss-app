@@ -36,6 +36,7 @@ class Track {
     this.thumbnailUrl,
     this.previewUrl,
     this.streamUrl,
+    this.externalUrl,
     this.source = 'curated',
     this.channelTitle,
   });
@@ -62,17 +63,20 @@ class Track {
   /// Optional official YouTube video ID for embed/watch playback.
   final String? youtubeVideoId;
 
-  /// Optional remote thumbnail URL returned by Audius, YouTube Data API v3, or iTunes.
+  /// Optional remote thumbnail URL returned by Audius, Jamendo, Spotify, YouTube, or iTunes.
   final String? thumbnailUrl;
 
   /// Optional official studio preview audio URL (.m4a/.aac, 30s excerpt).
   final String? previewUrl;
 
-  /// Optional direct full-length HTTPS audio stream URL (e.g. Audius open MP3).
+  /// Optional direct full-length HTTPS audio stream URL (Audius, Jamendo, Internet Archive).
   /// Supports true Android screen-lock & notification background playback!
   final String? streamUrl;
 
-  /// `'curated'`, `'audius'`, `'youtube'`, or `'itunes'`.
+  /// Optional direct external track URL (e.g. `https://open.spotify.com/track/...`).
+  final String? externalUrl;
+
+  /// `'curated'`, `'audius'`, `'jamendo'`, `'archive'`, `'spotify'`, `'youtube'`, or `'itunes'`.
   final String source;
 
   /// Optional channel/label name for live-synced songs.
@@ -80,6 +84,9 @@ class Track {
 
   bool get isFromYouTube => source == 'youtube';
   bool get isFromAudius => source == 'audius';
+  bool get isFromJamendo => source == 'jamendo';
+  bool get isFromSpotify => source == 'spotify';
+  bool get isFromArchive => source == 'archive';
   bool get hasRealStream =>
       isDirectFullStream || (previewUrl != null && previewUrl!.isNotEmpty);
   bool get isDirectFullStream => streamUrl != null && streamUrl!.isNotEmpty;
@@ -89,6 +96,16 @@ class Track {
 
   /// True when track plays via native foreground audio service with screen locked.
   bool get supportsLockScreen => isDirectFullStream;
+
+  /// Short uppercase source badge label for UI rows.
+  String get sourceBadgeLabel {
+    if (isFromAudius) return 'AUDIUS';
+    if (isFromJamendo) return 'JAMENDO';
+    if (isFromArchive) return 'ARCHIVE';
+    if (isFromSpotify) return 'SPOTIFY';
+    if (isFromYouTube || youtubeVideoId != null) return 'YT';
+    return '30S';
+  }
 
   /// Best available YouTube thumbnail URL when video ID is verified.
   String? get youtubeThumbnailUrl {
@@ -108,9 +125,13 @@ class Track {
     return '2020s';
   }
 
-  /// Cross-platform official search URLs (Spotify, JioSaavn, Gaana, YouTube, YT Music).
-  String get spotifySearchUrl =>
-      'https://open.spotify.com/search/${Uri.encodeComponent('$title $artist')}';
+  /// Cross-platform official URLs (Spotify, JioSaavn, Gaana, YouTube, YT Music).
+  String get spotifySearchUrl {
+    if (isFromSpotify && externalUrl != null && externalUrl!.isNotEmpty) {
+      return externalUrl!;
+    }
+    return 'https://open.spotify.com/search/${Uri.encodeComponent('$title $artist')}';
+  }
 
   String get jioSaavnSearchUrl =>
       'https://www.jiosaavn.com/search/song/${Uri.encodeComponent('$title $artist')}';
