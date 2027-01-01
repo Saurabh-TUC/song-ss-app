@@ -6,11 +6,12 @@ import 'package:song_ss/services/audio_playback_service.dart';
 import 'package:song_ss/services/itunes_music_service.dart';
 import 'package:song_ss/services/youtube_music_service.dart';
 import 'package:song_ss/state/player_controller.dart';
+import 'package:song_ss/widgets/mini_player.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('PlayerController & 1950-2026 catalog tests', () {
+  group('PlayerController & 1950-2026 full-length catalog tests', () {
     late PlayerController controller;
 
     setUp(() {
@@ -24,22 +25,18 @@ void main() {
       controller.dispose();
     });
 
-    test('routes H/Hr/Bh tracks to full YouTube player and switches fallback audio', () {
-      // Every Hindi, Haryanvi & Bhojpuri seed track has a verified YouTube video ID
-      final regional = controller.allTracks.where(
-        (t) =>
-            t.language == 'Hindi' ||
-            t.language == 'Haryanvi' ||
-            t.language == 'Bhojpuri',
-      );
-      expect(regional, isNotEmpty);
-      for (final track in regional) {
-        expect(track.youtubeVideoId, isNotNull,
-            reason: '${track.id} (${track.title}) missing youtubeVideoId');
-        expect(track.youtubeVideoId!.isNotEmpty, isTrue);
+    test('every seed track in entire catalog has a verified full-length YouTube ID', () {
+      expect(controller.allTracks.length, greaterThanOrEqualTo(40));
+      for (final track in controller.allTracks) {
+        expect(
+          track.isFullLength,
+          isTrue,
+          reason: '${track.id} (${track.title}) missing youtubeVideoId',
+        );
+        expect(track.youtubeThumbnailUrl, startsWith('https://i.ytimg.com/vi/'));
       }
 
-      // Playing a Hindi/Haryanvi/Bhojpuri track opens full-length YouTube playback
+      // Playing tracks routes to persistent full-length YouTube player
       controller.playTrack('hi_1951');
       expect(controller.isPlayingFullSong, isTrue);
       expect(controller.currentTrack.youtubeVideoId, 'Q3Sy8rdD_3Y');
@@ -56,16 +53,14 @@ void main() {
       expect(controller.isPlayingFullSong, isTrue);
       expect(controller.currentTrack.youtubeVideoId, isNot('Q3Sy8rdD_3Y'));
 
-      // Tracks without youtubeVideoId fall back to unique per-track audio assets
+      // Punjabi & English now also play full-length official YouTube tracks
       controller.playTrack('pb_2026');
-      final firstFallback = controller.audioService.activeSourceKey;
-      expect(controller.isPlayingFullSong, isFalse);
-      expect(firstFallback, isNotNull);
+      expect(controller.isPlayingFullSong, isTrue);
+      expect(controller.currentTrack.youtubeVideoId, 'cWMxCE2HTag');
 
       controller.playTrack('en_2026');
-      final secondFallback = controller.audioService.activeSourceKey;
-      expect(secondFallback, isNotNull);
-      expect(secondFallback, isNot(firstFallback));
+      expect(controller.isPlayingFullSong, isTrue);
+      expect(controller.currentTrack.youtubeVideoId, '4NRXx6U8ABQ');
 
       final parsed = ItunesMusicService.parseSearchResponse(
         {
@@ -91,7 +86,22 @@ void main() {
       expect(parsed.first.year, 2013);
     });
 
-    test('every track maps to a valid bundled audio asset and supports volume', () {
+    test('supports persistent Now Playing expand/minimize without stopping playback', () {
+      controller.playTrack('hi_2024');
+      expect(controller.isPlaying, isTrue);
+      expect(controller.isNowPlayingExpanded, isFalse);
+
+      controller.openNowPlaying();
+      expect(controller.isNowPlayingExpanded, isTrue);
+      expect(controller.isPlaying, isTrue);
+
+      controller.minimizeNowPlaying();
+      expect(controller.isNowPlayingExpanded, isFalse);
+      // Audio keeps playing when minimized!
+      expect(controller.isPlaying, isTrue);
+    });
+
+    test('every track maps to a valid bundled fallback audio asset and supports volume', () {
       for (final track in controller.allTracks) {
         expect(track.audioAssetPath, startsWith('audio/'));
         expect(track.audioAssetPath, endsWith('.wav'));
@@ -102,7 +112,7 @@ void main() {
       expect(controller.volume, 1.0);
     });
 
-    test('supports Hindi, Haryanvi, Bhojpuri across 1950s to 2020s', () {
+    test('supports Hindi, Haryanvi, Bhojpuri, Punjabi, English across 1950s to 2020s', () {
       controller.setLanguage('Hindi');
       expect(controller.filteredCatalog.any((t) => t.decade == '1950s'), isTrue);
       expect(controller.filteredCatalog.any((t) => t.decade == '1990s'), isTrue);
@@ -116,6 +126,12 @@ void main() {
       expect(controller.filteredCatalog.any((t) => t.year == 1963), isTrue);
       expect(controller.filteredCatalog.any((t) => t.year == 1986), isTrue);
       expect(controller.filteredCatalog.any((t) => t.year == 2026), isTrue);
+
+      controller.setLanguage('Punjabi');
+      expect(controller.filteredCatalog.length, greaterThanOrEqualTo(5));
+
+      controller.setLanguage('English');
+      expect(controller.filteredCatalog.length, greaterThanOrEqualTo(4));
 
       controller.setLanguage('Hindi');
       controller.setDecade('1950s');
@@ -223,12 +239,11 @@ void main() {
     });
   });
 
-  testWidgets('Song.ss renders era chips, Haryanvi/Bhojpuri, and 5 tabs',
+  testWidgets('Song.ss v2.0 renders Spotify-style Home, filters, and all 5 tabs',
       (tester) async {
     await tester.pumpWidget(const SongSsApp());
     await tester.pump();
 
-    expect(find.text('Song.ss'), findsOneWidget);
     expect(find.text('Haryanvi'), findsOneWidget);
     expect(find.text('Bhojpuri'), findsOneWidget);
     expect(find.text('1950s'), findsOneWidget);
@@ -257,7 +272,7 @@ void main() {
     expect(find.text('YouTube & YT Music Sync'), findsOneWidget);
   });
 
-  testWidgets('Song.ss fits 360px phone width including NowPlayingSheet',
+  testWidgets('Song.ss v2.0 fits 360px phone width including persistent NowPlayingOverlay',
       (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
@@ -267,13 +282,18 @@ void main() {
     await tester.pumpWidget(const SongSsApp());
     await tester.pump();
 
-    // Open NowPlayingSheet by tapping the MiniPlayer title
-    await tester.tap(find.text('Awaara Hoon').last);
+    // Expand NowPlayingOverlay by tapping the MiniPlayer title directly
+    await tester.tap(find.descendant(
+      of: find.byType(MiniPlayer),
+      matching: find.text('Tauba Tauba'),
+    ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Cover'), findsOneWidget);
-    expect(find.text('Spectrum'), findsOneWidget);
-    expect(find.text('Lyrics'), findsOneWidget);
-    expect(find.text('YT'), findsOneWidget);
+    expect(find.text('Player').hitTestable(), findsOneWidget);
+    expect(find.text('Lyrics').hitTestable(), findsOneWidget);
+    expect(find.text('Spectrum').hitTestable(), findsOneWidget);
+    expect(find.text('YT').hitTestable(), findsOneWidget);
+    expect(find.text('Full Official Song · Uninterrupted Playback'),
+        findsOneWidget);
   });
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/music_models.dart';
 import '../state/player_controller.dart';
 import 'shared_modals.dart';
+import 'track_artwork.dart';
 
 class TrackTile extends StatelessWidget {
   const TrackTile({
@@ -22,196 +23,163 @@ class TrackTile extends StatelessWidget {
     final isCurrent =
         controller.currentTrackId == track.id && !controller.isRadioMode;
     final isLiked = controller.likedIds.contains(track.id);
-    final isCallerTune = controller.callerTuneTrackId == track.id;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => controller.playTrack(track.id),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-        decoration: BoxDecoration(
-          color: isCurrent ? cs.surfaceContainerHighest : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isCurrent ? cs.outline : Colors.transparent,
-          ),
-        ),
-        child: Row(
-          children: [
-            if (rank != null)
-              SizedBox(
-                width: 24,
-                child: Text(
-                  '$rank',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: rank! <= 3
-                        ? cs.primary
-                        : cs.onSurface.withValues(alpha: 0.55),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => controller.playTrack(track.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          child: Row(
+            children: [
+              if (rank != null) ...[
+                SizedBox(
+                  width: 24,
+                  child: Text(
+                    '$rank',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: rank! <= 3
+                          ? cs.primary
+                          : cs.onSurface.withValues(alpha: 0.6),
+                    ),
                   ),
                 ),
-              ),
-            if (rank != null) const SizedBox(width: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(11),
-              child: Stack(
+                const SizedBox(width: 8),
+              ],
+              Stack(
                 alignment: Alignment.center,
                 children: [
-                  controller.artworkForTrack(track) != null
-                      ? Image.network(
-                          controller.artworkForTrack(track)!,
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Image.asset(
-                            track.coverAsset,
-                            width: 48,
-                            height: 48,
-                            fit: BoxFit.cover,
-                          ),
-                        )
-                      : Image.asset(
-                          track.coverAsset,
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.cover,
-                        ),
+                  TrackArtwork(
+                    track: track,
+                    controller: controller,
+                    width: 50,
+                    height: 50,
+                    borderRadius: 6,
+                  ),
                   if (isCurrent)
                     Container(
-                      width: 48,
-                      height: 48,
-                      color: Colors.black45,
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
                       child: Icon(
                         controller.isPlaying
                             ? Icons.equalizer_rounded
-                            : Icons.pause_rounded,
+                            : Icons.play_arrow_rounded,
                         color: cs.primary,
-                        size: 22,
+                        size: 24,
                       ),
                     ),
                 ],
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: isCurrent ? cs.primary : cs.onSurface,
-                          ),
-                        ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: isCurrent ? cs.primary : cs.onSurface,
                       ),
-                      if (track.explicit) ...[
-                        const SizedBox(width: 5),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.outline,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'E',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (track.youtubeVideoId != null) ...[
-                        const SizedBox(width: 5),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEF4444).withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            track.isFromYouTube ? 'YT LIVE' : 'YT',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFFEF4444),
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (isCallerTune) ...[
-                        const SizedBox(width: 5),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.primary.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            'Tune',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${track.artist} · ${track.language} · ${track.year}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: cs.onSurface.withValues(alpha: 0.65),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        if (track.isFullLength) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4.5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(
+                              'FULL',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.3,
+                                color: cs.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                        ] else ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4.5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.secondary.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(
+                              '30S',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: cs.secondary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Expanded(
+                          child: Text(
+                            '${track.artist} · ${track.language} · ${track.year}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurface.withValues(alpha: 0.65),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              onPressed: () => controller.toggleLike(track.id),
-              icon: Icon(
-                isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                size: 20,
-                color: isLiked
-                    ? cs.primary
-                    : cs.onSurface.withValues(alpha: 0.55),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => controller.toggleLike(track.id),
+                icon: Icon(
+                  isLiked
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  size: 20,
+                  color: isLiked
+                      ? cs.primary
+                      : cs.onSurface.withValues(alpha: 0.55),
+                ),
               ),
-              tooltip: isLiked ? 'Unlike' : 'Like',
-            ),
-            IconButton(
-              onPressed: () => showTrackOptionsSheet(context, controller, track),
-              icon: Icon(
-                Icons.more_vert_rounded,
-                size: 19,
-                color: cs.onSurface.withValues(alpha: 0.6),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () =>
+                    showTrackOptionsSheet(context, controller, track),
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  size: 20,
+                  color: cs.onSurface.withValues(alpha: 0.55),
+                ),
               ),
-              tooltip: 'More options',
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

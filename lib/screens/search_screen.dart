@@ -44,66 +44,105 @@ class _SearchScreenState extends State<SearchScreen> {
     final artists = ctrl.searchArtists(query);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Explore & Search',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            const Expanded(
+              child: Text(
+                'Explore & Search',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: () => showYouTubeSyncSheet(context, ctrl),
+              icon: const Icon(Icons.sync_rounded),
+              tooltip: 'Sync Live YouTube',
             ),
             FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
               onPressed: () => showSongIdSheet(context, ctrl),
-              icon: const Icon(Icons.mic_rounded, size: 18),
+              icon: const Icon(Icons.mic_rounded, size: 17),
               label: const Text('Song ID'),
             ),
           ],
         ),
         const SizedBox(height: 12),
+
+        // Iconic Spotify crisp white search bar
         TextField(
           controller: _input,
           onChanged: ctrl.setSearchQuery,
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w600,
+          ),
+          cursorColor: Colors.black,
           decoration: InputDecoration(
-            hintText: 'Songs, artists, lyrics, moods...',
-            prefixIcon: const Icon(Icons.search_rounded),
+            hintText: 'What do you want to listen to?',
+            hintStyle: const TextStyle(
+              color: Color(0xFF555555),
+              fontWeight: FontWeight.w500,
+            ),
+            prefixIcon: const Icon(Icons.search_rounded, color: Colors.black),
             suffixIcon: query.isNotEmpty
                 ? IconButton(
-                    icon: const Icon(Icons.clear_rounded),
+                    icon: const Icon(Icons.clear_rounded, color: Colors.black),
                     onPressed: () => _applyQuery(''),
                   )
                 : null,
             filled: true,
-            fillColor: cs.surfaceContainerHighest,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: cs.outline),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: BorderSide(color: cs.outline),
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide.none,
             ),
           ),
         ),
         const SizedBox(height: 18),
+
         if (query.isNotEmpty) ...[
           if (tracks.isEmpty && artists.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
+              padding: const EdgeInsets.symmetric(vertical: 40),
               child: Column(
                 children: [
-                  Icon(Icons.search_off_rounded,
-                      size: 42, color: cs.onSurface.withValues(alpha: 0.45)),
+                  Icon(
+                    Icons.search_off_rounded,
+                    size: 46,
+                    color: cs.onSurface.withValues(alpha: 0.45),
+                  ),
                   const SizedBox(height: 10),
-                  Text('No matches for "$query"',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
                   Text(
-                    'Try Hindi, Punjabi, Lo-Fi, or a lyric word like "chai".',
+                    'No local matches for "$query"',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Search & play the full official song directly on YouTube Music.',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 12.5,
                       color: cs.onSurface.withValues(alpha: 0.65),
                     ),
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: () => launchYouTubeLink(
+                      context,
+                      'https://music.youtube.com/search?q=${Uri.encodeQueryComponent(query)}',
+                      query,
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: Text('Play "$query" on YT Music'),
                   ),
                 ],
               ),
@@ -113,9 +152,9 @@ class _SearchScreenState extends State<SearchScreen> {
               Text(
                 'ARTISTS',
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.9,
                   color: cs.onSurface.withValues(alpha: 0.6),
                 ),
               ),
@@ -125,30 +164,38 @@ class _SearchScreenState extends State<SearchScreen> {
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
                     leading: ClipOval(
-                      child: Image.asset(a.coverAsset,
-                          width: 44, height: 44, fit: BoxFit.cover),
+                      child: Image.asset(
+                        a.coverAsset,
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                      ),
                     ),
-                    title: Text(a.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    title: Text(
+                      a.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                     subtitle: Text('${a.genre} · ${a.followers}'),
                     trailing: TextButton(
                       onPressed: () => ctrl.toggleFollowArtist(a.id),
-                      child: Text(ctrl.followedArtistIds.contains(a.id)
-                          ? 'Following'
-                          : 'Follow'),
+                      child: Text(
+                        ctrl.followedArtistIds.contains(a.id)
+                            ? 'Following'
+                            : 'Follow',
+                      ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
             ],
             Text(
-              'SONGS & LYRICS (${tracks.length})',
+              'FULL SONGS (${tracks.length})',
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.8,
-                color: cs.onSurface.withValues(alpha: 0.6),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.9,
+                color: cs.primary,
               ),
             ),
             const SizedBox(height: 6),
@@ -162,9 +209,9 @@ class _SearchScreenState extends State<SearchScreen> {
                 Text(
                   'RECENT SEARCHES',
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.9,
                     color: cs.onSurface.withValues(alpha: 0.6),
                   ),
                 ),
@@ -178,17 +225,23 @@ class _SearchScreenState extends State<SearchScreen> {
               spacing: 8,
               runSpacing: 8,
               children: ctrl.recentSearches
-                  .map((s) => ActionChip(
-                        label: Text(s),
-                        onPressed: () => _applyQuery(s),
-                      ))
+                  .map(
+                    (s) => ActionChip(
+                      label: Text(s),
+                      onPressed: () => _applyQuery(s),
+                    ),
+                  )
                   .toList(),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
           ],
           const Text(
-            'Browse Moods & Genres',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            'Browse all',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+            ),
           ),
           const SizedBox(height: 10),
           GridView.builder(
@@ -199,78 +252,55 @@ class _SearchScreenState extends State<SearchScreen> {
               crossAxisCount: 2,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              mainAxisExtent: 92,
+              mainAxisExtent: 96,
             ),
             itemBuilder: (_, idx) {
               final c = kMoodCategories[idx];
               return ClipRRect(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(10),
                 child: Material(
-                  color: Colors.transparent,
+                  color: c.color,
                   child: InkWell(
                     onTap: () => _applyQuery(c.label.split(' ').first),
-                    child: Ink(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [c.color, const Color(0xFF0F171A)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          right: -12,
+                          bottom: -8,
+                          child: Transform.rotate(
+                            angle: 0.32,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.asset(
+                                c.coverAsset,
+                                width: 68,
+                                height: 68,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            right: -10,
-                            bottom: -10,
-                            child: Transform.rotate(
-                              angle: 0.24,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.asset(
-                                  c.coverAsset,
-                                  width: 68,
-                                  height: 68,
-                                  fit: BoxFit.cover,
-                                ),
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 104,
+                            child: Text(
+                              c.label,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                height: 1.15,
                               ),
                             ),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: SizedBox(
-                              width: 105,
-                              child: Text(
-                                c.label,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               );
             },
-          ),
-          const SizedBox(height: 18),
-          Card(
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(14),
-              title: const Text('Heard a song nearby?',
-                  style: TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: const Text(
-                'Hum or tap Song.ss Sound ID to match it instantly.',
-              ),
-              trailing: IconButton.filled(
-                onPressed: () => showSongIdSheet(context, ctrl),
-                icon: const Icon(Icons.mic_rounded),
-              ),
-            ),
           ),
         ],
       ],

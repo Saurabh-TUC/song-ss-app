@@ -8,19 +8,21 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../state/player_controller.dart';
 import 'shared_modals.dart';
 
-/// Full-length official YouTube IFrame Player embedded natively inside Song.ss
-/// on Android & iOS via `webview_flutter`, loading our HTTPS origin wrapper
-/// (`https://saurabh-tuc.github.io/song-ss-app/player.html`) so YouTube plays
-/// the complete 3–6+ minute song with zero Error 150/152/153 restrictions.
+/// Persistent full-length official YouTube IFrame Player embedded natively
+/// on Android & iOS via `webview_flutter`. Loading our HTTPS origin wrapper
+/// (`https://saurabh-tuc.github.io/song-ss-app/player.html`) avoids YouTube
+/// embed errors 150/152/153 and plays the complete 3–6+ minute song.
 class YouTubeFullPlayerView extends StatefulWidget {
   const YouTubeFullPlayerView({
     super.key,
     required this.videoId,
     required this.controller,
+    this.compact = false,
   });
 
   final String videoId;
   final PlayerController controller;
+  final bool compact;
 
   @override
   State<YouTubeFullPlayerView> createState() => _YouTubeFullPlayerViewState();
@@ -33,17 +35,23 @@ class _YouTubeFullPlayerViewState extends State<YouTubeFullPlayerView> {
   WebViewController? _webCtrl;
   String? _loadedVideoId;
   bool _playerReady = false;
-  bool _lastIsPlaying = true;
+  bool _lastIsPlaying = false;
   double _lastVolume = 0.85;
   double _lastSpeed = 1.0;
+  bool _hasEmbedError = false;
   int _lastSeekNonce = 0;
 
   bool get _isTestEnv => Platform.environment.containsKey('FLUTTER_TEST');
 
-  Uri _playerUri(String videoId, {int startSeconds = 0}) {
+  Uri _playerUri(
+    String videoId, {
+    required bool autoplay,
+    int startSeconds = 0,
+  }) {
     return Uri.parse(_playerHost).replace(
       queryParameters: {
         'v': videoId,
+        'autoplay': autoplay ? '1' : '0',
         if (startSeconds > 0) 'start': '$startSeconds',
       },
     );
@@ -67,7 +75,7 @@ class _YouTubeFullPlayerViewState extends State<YouTubeFullPlayerView> {
   void _initWebView() {
     final ctrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFF0B1010))
+      ..setBackgroundColor(const Color(0xFF0A0A0A))
       ..addJavaScriptChannel(
         'SongssBridge',
         onMessageReceived: (msg) => _handleBridgeMessage(msg.message),
@@ -96,7 +104,13 @@ class _YouTubeFullPlayerViewState extends State<YouTubeFullPlayerView> {
     }
 
     final startSec = widget.controller.currentPositionSeconds.floor();
-    ctrl.loadRequest(_playerUri(widget.videoId, startSeconds: startSec));
+    ctrl.loadRequest(
+      _playerUri(
+        widget.videoId,
+        autoplay: widget.controller.isPlaying,
+        startSeconds: startSec,
+      ),
+    );
     _webCtrl = ctrl;
   }
 
@@ -106,6 +120,14 @@ class _YouTubeFullPlayerViewState extends State<YouTubeFullPlayerView> {
       final type = data['type'] as String?;
       if (type == 'ready') {
         _playerReady = true;
+        if (_hasEmbedError && mounted) setState(() => _hasEmbedError = false);
+        final dur = (data['duration'] as num?)?.toDouble() ?? 0;
+        if (dur > 0) {
+          widget.controller.syncExternalProgress(
+            widget.controller.currentPositionSeconds,
+            dur,
+          );
+        }
         _webCtrl?.runJavaScript(
           'window.songssSetVolume(${(widget.controller.volume * 100).round()});',
         );
@@ -121,13 +143,18 @@ class _YouTubeFullPlayerViewState extends State<YouTubeFullPlayerView> {
         final cur = (data['time'] as num?)?.toDouble() ?? 0;
         final dur = (data['duration'] as num?)?.toDouble() ?? 0;
         widget.controller.syncExternalProgress(cur, dur);
+      } else if (type == 'error') {
+        if (mounted) setState(() => _hasEmbedError = true);
       } else if (type == 'state') {
         final code = (data['code'] as num?)?.toInt();
         // YT.PlayerState: 0 = ENDED, 1 = PLAYING, 2 = PAUSED
         if (code == 0) {
           widget.controller.handleExternalTrackEnded();
-        } else if (code == 1 && !widget.controller.isPlaying) {
-          widget.controller.setExternalPlaying(true);
+        } else if (code == 1) {
+          if (_hasEmbedError && mounted) setState(() => _hasEmbedError = false);
+          if (!widget.controller.isPlaying) {
+            widget.controller.setExternalPlaying(true);
+          }
         } else if (code == 2 && widget.controller.isPlaying) {
           widget.controller.setExternalPlaying(false);
         }
@@ -142,10 +169,15 @@ class _YouTubeFullPlayerViewState extends State<YouTubeFullPlayerView> {
     final nextVid = widget.controller.currentTrack.youtubeVideoId;
     if (nextVid != null && nextVid.isNotEmpty && nextVid != _loadedVideoId) {
       _loadedVideoId = nextVid;
+      if (_hasEmbedError && mounted) setState(() => _hasEmbedError = false);
       if (_playerReady) {
-        ctrl.runJavaScript('window.songssLoad(${jsonEncode(nextVid)});');
+        ctrl.runJavaScript(
+          'window.songssLoad(${jsonEncode(nextVid)}, ${widget.controller.isPlaying});',
+        );
       } else {
-        ctrl.loadRequest(_playerUri(nextVid));
+        ctrl.loadRequest(
+          _playerUri(nextVid, autoplay: widget.controller.isPlaying),
+        );
       }
     }
 
@@ -180,12 +212,15 @@ class _YouTubeFullPlayerViewState extends State<YouTubeFullPlayerView> {
     super.didUpdateWidget(oldWidget);
     if (widget.videoId != _loadedVideoId && _webCtrl != null) {
       _loadedVideoId = widget.videoId;
+      if (_hasEmbedError) _hasEmbedError = false;
       if (_playerReady) {
         _webCtrl!.runJavaScript(
-          'window.songssLoad(${jsonEncode(widget.videoId)});',
+          'window.songssLoad(${jsonEncode(widget.videoId)}, ${widget.controller.isPlaying});',
         );
       } else {
-        _webCtrl!.loadRequest(_playerUri(widget.videoId));
+        _webCtrl!.loadRequest(
+          _playerUri(widget.videoId, autoplay: widget.controller.isPlaying),
+        );
       }
     }
   }
@@ -198,36 +233,85 @@ class _YouTubeFullPlayerViewState extends State<YouTubeFullPlayerView> {
 
   @override
   Widget build(BuildContext context) {
-    if (_webCtrl == null) {
-      final track = widget.controller.currentTrack;
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
+    final radius = BorderRadius.circular(widget.compact ? 8 : 16);
+    final track = widget.controller.currentTrack;
+    final art = widget.controller.artworkForTrack(track);
+
+    Widget artFallback({bool showLabel = false}) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          if (art != null)
+            Image.network(
+              art,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  Image.asset(track.coverAsset, fit: BoxFit.cover),
+            )
+          else
             Image.asset(track.coverAsset, fit: BoxFit.cover),
-            Container(color: Colors.black54),
-            Center(
-              child: FilledButton.icon(
-                onPressed: () => launchYouTubeLink(
-                  context,
-                  track.youtubeMusicUrl,
-                  track.title,
+          if (showLabel && !widget.compact) ...[
+            Container(color: Colors.black.withValues(alpha: 0.35)),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF1DB954),
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                    ),
+                    onPressed: () => launchYouTubeLink(
+                      context,
+                      track.youtubeMusicUrl,
+                      track.title,
+                    ),
+                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                    label: Text(
+                      _hasEmbedError
+                          ? 'Play Full Song on YT Music'
+                          : 'Full Official Song Ready',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
                 ),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Full Song Player'),
               ),
             ),
           ],
-        ),
+        ],
+      );
+    }
+
+    if (_webCtrl == null) {
+      return ClipRRect(
+        borderRadius: radius,
+        child: artFallback(showLabel: true),
       );
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        color: const Color(0xFF0B1010),
-        child: WebViewWidget(controller: _webCtrl!),
+      borderRadius: radius,
+      child: ColoredBox(
+        color: const Color(0xFF0A0A0A),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              ignoring: widget.compact || _hasEmbedError,
+              child: WebViewWidget(controller: _webCtrl!),
+            ),
+            if (_hasEmbedError) artFallback(showLabel: !widget.compact),
+          ],
+        ),
       ),
     );
   }

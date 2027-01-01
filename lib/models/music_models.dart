@@ -75,6 +75,13 @@ class Track {
 
   bool get isFromYouTube => source == 'youtube';
   bool get hasRealStream => previewUrl != null && previewUrl!.isNotEmpty;
+  bool get isFullLength => youtubeVideoId != null && youtubeVideoId!.isNotEmpty;
+
+  /// Best available YouTube thumbnail URL when video ID is verified.
+  String? get youtubeThumbnailUrl {
+    if (youtubeVideoId == null || youtubeVideoId!.isEmpty) return null;
+    return 'https://i.ytimg.com/vi/$youtubeVideoId/hqdefault.jpg';
+  }
 
   /// Groups any release year from 1950 to 2026+ into its decade bucket (`1950s`..`2020s`).
   String get decade {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/seed_catalog.dart';
 import '../state/player_controller.dart';
 import '../widgets/shared_modals.dart';
+import '../widgets/track_artwork.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, required this.controller});
@@ -13,18 +14,19 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final callerTune = controller.trackById(controller.callerTuneTrackId);
+    final fullCount = controller.allTracks.where((t) => t.isFullLength).length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
       children: [
         Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               child: Image.asset(
                 'assets/images/app_icon.png',
-                width: 56,
-                height: 56,
+                width: 54,
+                height: 54,
                 fit: BoxFit.cover,
               ),
             ),
@@ -33,14 +35,16 @@ class ProfileScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Song.ss Member',
-                      style:
-                          TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  const Text(
+                    'Song.ss v2.0',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  ),
                   Text(
-                    'Hi-Fi Audio · ${controller.preferredLanguages.length} Languages',
+                    '$fullCount full official songs · Zero 30s limit',
                     style: TextStyle(
                       fontSize: 12,
-                      color: cs.onSurface.withValues(alpha: 0.65),
+                      color: cs.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -48,9 +52,11 @@ class ProfileScreen extends StatelessWidget {
             ),
             IconButton.filledTonal(
               onPressed: controller.toggleThemeMode,
-              icon: Icon(controller.themeMode == ThemeMode.dark
-                  ? Icons.light_mode_rounded
-                  : Icons.dark_mode_rounded),
+              icon: Icon(
+                controller.themeMode == ThemeMode.dark
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+              ),
               tooltip: 'Toggle theme',
             ),
           ],
@@ -71,21 +77,28 @@ class ProfileScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Your Listening Pulse',
+                          'LISTENING PULSE',
                           style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.8,
                             color: cs.primary,
                           ),
                         ),
-                        const Text('Song.ss Wrapped',
-                            style: TextStyle(
-                                fontSize: 17, fontWeight: FontWeight.w800)),
+                        const Text(
+                          'Song.ss Wrapped',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ],
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: cs.primary.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(99),
@@ -93,8 +106,8 @@ class ProfileScreen extends StatelessWidget {
                       child: Text(
                         '${controller.streakDays}-day streak',
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
                           color: cs.primary,
                         ),
                       ),
@@ -114,7 +127,7 @@ class ProfileScreen extends StatelessWidget {
                       label: 'Tracks',
                     ),
                     const SizedBox(width: 8),
-                    const _StatBox(value: 'Hindi', label: 'Top Lang'),
+                    _StatBox(value: '$fullCount', label: 'Full Songs'),
                   ],
                 ),
               ],
@@ -128,18 +141,20 @@ class ProfileScreen extends StatelessWidget {
           child: ListTile(
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.asset(callerTune.coverAsset,
-                  width: 48, height: 48, fit: BoxFit.cover),
+            leading: TrackArtwork(
+              track: callerTune,
+              controller: controller,
+              width: 48,
+              height: 48,
+              borderRadius: 8,
             ),
             title: Text(
-              'Active Caller Tune · ${callerTune.title}',
+              'Caller Tune · ${callerTune.title}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
-            subtitle: Text('${callerTune.artist} · 30s chorus hook'),
+            subtitle: Text('${callerTune.artist} · Tap to preview'),
             trailing: FilledButton.tonal(
               onPressed: () {
                 controller.previewCallerTune();
@@ -154,33 +169,39 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
 
         // YouTube & YouTube Music Live Sync
         Card(
           child: ListTile(
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             leading: Container(
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: const Color(0xFFEF4444).withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(12),
+                color: cs.primary.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.play_circle_filled_rounded,
-                  color: Color(0xFFEF4444)),
+              child: Icon(
+                Icons.verified_rounded,
+                color: cs.primary,
+              ),
             ),
             title: const Text(
               'YouTube & YT Music Sync',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
             subtitle: Text(
-              controller.syncedYouTubeTracks.isNotEmpty
-                  ? '${controller.syncedYouTubeTracks.length} live tracks synced (${controller.lastSyncSource ?? "Live"})'
-                  : 'Ready — no API key needed (YouTube key optional)',
+              controller.youtubeService.hasApiKey
+                  ? 'Full-length YouTube API v3 connected (${controller.syncedYouTubeTracks.length} synced)'
+                  : '$fullCount built-in full songs ready · Add optional YT API key for unlimited live full songs',
             ),
-            trailing: FilledButton.tonal(
+            trailing: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: cs.primary,
+                foregroundColor: Colors.black,
+              ),
               onPressed: () => showYouTubeSyncSheet(context, controller),
               child: const Text('Sync'),
             ),
@@ -193,9 +214,11 @@ class ProfileScreen extends StatelessWidget {
           child: Column(
             children: [
               ListTile(
-                title: const Text('Audio Quality',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Streaming & download bitrate'),
+                title: const Text(
+                  'Audio Quality',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text('Streaming quality mode'),
                 trailing: DropdownButton<String>(
                   value: controller.audioQuality,
                   underline: const SizedBox.shrink(),
@@ -209,16 +232,20 @@ class ProfileScreen extends StatelessWidget {
               ),
               const Divider(height: 1),
               ListTile(
-                title: const Text('5-Band Equalizer',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
+                title: const Text(
+                  '5-Band Equalizer',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
                 subtitle: Text('Preset: ${controller.eqPreset}'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => showEqualizerSheet(context, controller),
               ),
               const Divider(height: 1),
               ListTile(
-                title: const Text('Sleep Timer',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
+                title: const Text(
+                  'Sleep Timer',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
                 subtitle: Text(
                   controller.sleepTimerSeconds > 0
                       ? '${(controller.sleepTimerSeconds / 60).ceil()}m remaining'
@@ -231,48 +258,40 @@ class ProfileScreen extends StatelessWidget {
               ),
               const Divider(height: 1),
               SwitchListTile(
-                title: const Text('Gapless Playback',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
+                title: const Text(
+                  'Gapless Playback',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text('Seamless transitions between tracks'),
                 value: controller.gapless,
                 onChanged: (_) => controller.toggleGapless(),
               ),
               const Divider(height: 1),
               SwitchListTile(
-                title: const Text('Crossfade (4s)',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Blend track endings smoothly'),
-                value: controller.crossfade,
-                onChanged: (_) => controller.toggleCrossfade(),
+                title: const Text(
+                  'Autoplay Similar',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text('Keep music playing automatically'),
+                value: controller.autoplaySimilar,
+                onChanged: (_) => controller.toggleAutoplaySimilar(),
               ),
               const Divider(height: 1),
               SwitchListTile(
-                title: const Text('Normalize Volume',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
+                title: const Text(
+                  'Normalize Volume',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text('Balanced loudness across albums'),
                 value: controller.normalizeVolume,
                 onChanged: (_) => controller.toggleNormalizeVolume(),
               ),
               const Divider(height: 1),
               SwitchListTile(
-                title: const Text('Autoplay Similar',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Keep music playing after queue ends'),
-                value: controller.autoplaySimilar,
-                onChanged: (_) => controller.toggleAutoplaySimilar(),
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                title: const Text('Data Saver',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Lower bitrate on cellular data'),
-                value: controller.dataSaver,
-                onChanged: (_) => controller.toggleDataSaver(),
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                title: const Text('Explicit Content Filter',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
+                title: const Text(
+                  'Explicit Content Filter',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text('Hide tracks marked explicit'),
                 value: controller.explicitFilter,
                 onChanged: (_) => controller.toggleExplicitFilter(),
@@ -289,9 +308,10 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Music Languages',
-                    style:
-                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                const Text(
+                  'Music Languages',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -301,6 +321,7 @@ class ProfileScreen extends StatelessWidget {
                     return FilterChip(
                       label: Text(lang),
                       selected: active,
+                      showCheckmark: false,
                       onSelected: (_) =>
                           controller.togglePreferredLanguage(lang),
                     );
@@ -325,21 +346,25 @@ class _StatBox extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
           color: Theme.of(context).scaffoldBackgroundColor,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: cs.outlineVariant),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Column(
           children: [
-            Text(value,
-                style:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            Text(
+              value,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 2),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 12, color: cs.onSurface.withValues(alpha: 0.65))),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: cs.onSurface.withValues(alpha: 0.65),
+              ),
+            ),
           ],
         ),
       ),

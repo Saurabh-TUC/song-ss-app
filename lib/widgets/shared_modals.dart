@@ -936,10 +936,10 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Tap Sync Live anytime to fetch real playable Hindi, Haryanvi & '
-                  'Bhojpuri songs (1950–2026+) with studio previews — no API key '
-                  'required. Add a YouTube Data API v3 key below only if you want '
-                  'direct YouTube video IDs.',
+                  'All 44 built-in songs play COMPLETE full-length official audio '
+                  'with zero 30s cutoff. Add your optional YouTube Data API v3 key '
+                  'below to sync unlimited new full-length YouTube / YT Music releases. '
+                  'Leaving it blank syncs 30s iTunes discovery previews (badged 30S).',
                   style: TextStyle(
                     fontSize: 12,
                     color: cs.onSurface.withValues(alpha: 0.7),
@@ -950,8 +950,8 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
                   controller: _apiKeyCtrl,
                   obscureText: true,
                   decoration: const InputDecoration(
-                    labelText: 'YouTube Data API v3 Key (Optional)',
-                    hintText: 'Leave blank for instant keyless studio sync',
+                    labelText: 'YouTube Data API v3 Key (For unlimited full songs)',
+                    hintText: 'Blank = 30s iTunes discovery previews only',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),

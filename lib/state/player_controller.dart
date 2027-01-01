@@ -51,9 +51,25 @@ class PlayerController extends ChangeNotifier {
           ? externalDurationSeconds
           : currentTrack.durationSeconds.toDouble();
 
-  /// Optional UI callback registered by MainShell to auto-open NowPlayingSheet
-  /// when a full-length YouTube track starts playing.
+  /// Controls whether the full-screen Spotify-style Now Playing overlay is
+  /// expanded. The embedded YouTube player remains mounted and playing in
+  /// MainShell whether expanded OR minimized into the MiniPlayer thumbnail!
+  bool isNowPlayingExpanded = false;
+
+  /// Optional UI callback registered by MainShell when a caller requests opening Now Playing.
   VoidCallback? onOpenFullPlayer;
+
+  void openNowPlaying() {
+    if (isNowPlayingExpanded) return;
+    isNowPlayingExpanded = true;
+    notifyListeners();
+  }
+
+  void minimizeNowPlaying() {
+    if (!isNowPlayingExpanded) return;
+    isNowPlayingExpanded = false;
+    notifyListeners();
+  }
 
   // Navigation & filters
   int selectedTab = 0;
@@ -62,10 +78,11 @@ class PlayerController extends ChangeNotifier {
   String selectedDecade = 'All Eras';
   String searchQuery = '';
   final List<String> recentSearches = [
-    'Hindi 1970s',
+    'Arijit Singh',
     'Haryanvi 2026',
     'Bhojpuri',
-    'Sharda Sinha',
+    'Punjabi',
+    '1950s',
   ];
   LibraryFilter libraryFilter = LibraryFilter.playlists;
   LikedSortMode likedSortMode = LikedSortMode.recent;
@@ -80,7 +97,7 @@ class PlayerController extends ChangeNotifier {
   String? nextYouTubePageToken;
 
   // Playback state
-  String currentTrackId = kSeedTracks.first.id;
+  String currentTrackId = 'hi_2024';
   bool isPlaying = false;
   bool isRadioMode = false;
   RadioStation? activeStation;
@@ -95,14 +112,14 @@ class PlayerController extends ChangeNotifier {
   // Queue & Library
   final List<String> _queue;
   final List<UserPlaylist> _playlists;
-  final Set<String> likedIds = {'hi_2026', 'hr_2026', 'bh_1986'};
-  final Set<String> downloadedIds = {'hi_1951', 'hi_2026', 'hr_2026', 'bh_1986'};
+  final Set<String> likedIds = {'hi_2024', 'hi_2022b', 'hr_2026', 'bh_1986', 'pb_2026'};
+  final Set<String> downloadedIds = {'hi_2024', 'hi_1951', 'hr_2026', 'bh_1986', 'pb_2026'};
   final Set<String> followedArtistIds = {'a1', 'a2', 'a4'};
-  String callerTuneTrackId = 'hi_2026';
+  String callerTuneTrackId = 'hi_2024';
 
   // Audio settings & preferences
   ThemeMode themeMode = ThemeMode.dark;
-  String audioQuality = '320 kbps HD';
+  String audioQuality = 'Full Official HD';
   String eqPreset = 'Flat';
   List<double> eqGains = [0, 0, 0, 0, 0];
   int sleepTimerSeconds = 0;
@@ -113,7 +130,7 @@ class PlayerController extends ChangeNotifier {
   bool autoplaySimilar = true;
   bool dataSaver = false;
   bool explicitFilter = false;
-  final Set<String> preferredLanguages = {'Hindi', 'Haryanvi', 'Bhojpuri'};
+  final Set<String> preferredLanguages = {'Hindi', 'Haryanvi', 'Bhojpuri', 'Punjabi'};
 
   // Listening stats
   int minutesListened = 428;
@@ -137,9 +154,11 @@ class PlayerController extends ChangeNotifier {
     );
   }
 
-  /// Returns the best remote artwork URL (API or dynamically resolved 600px cover) if available.
+  /// Returns the best remote artwork URL (cached API art, explicit thumbnail, or YouTube HQ cover).
   String? artworkForTrack(Track track) {
-    return _artworkUrlCache[track.id] ?? track.thumbnailUrl;
+    return _artworkUrlCache[track.id] ??
+        track.thumbnailUrl ??
+        track.youtubeThumbnailUrl;
   }
 
   /// Returns cached or embedded real studio preview URL for [track], if known.
@@ -394,7 +413,7 @@ class PlayerController extends ChangeNotifier {
     final reqId = ++_playbackRequestId;
     final track = currentTrack;
 
-    // Prefer COMPLETE FULL-LENGTH official song inside in-app YouTube player!
+    // Prefer COMPLETE FULL-LENGTH official song inside the persistent in-app YouTube player!
     if (track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty) {
       _stopTimer();
       unawaited(audioService.stop());
@@ -402,7 +421,6 @@ class PlayerController extends ChangeNotifier {
       isPlayingRealStream = true;
       isLoadingAudio = false;
       notifyListeners();
-      onOpenFullPlayer?.call();
       return;
     }
 
@@ -529,9 +547,8 @@ class PlayerController extends ChangeNotifier {
   void togglePlayPause() {
     isPlaying = !isPlaying;
     if (isPlayingFullSong) {
-      // Embedded YouTube player listens to isPlaying and calls play/pause directly.
+      // Persistent YouTube player listens to isPlaying and plays/pauses seamlessly.
       notifyListeners();
-      if (isPlaying) onOpenFullPlayer?.call();
       return;
     }
     if (isPlaying) {

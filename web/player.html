@@ -10,9 +10,9 @@
     html, body {
       width: 100%;
       height: 100%;
-      background: #0b1010;
+      background: #0a0a0a;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     #player {
       position: fixed;
@@ -21,6 +21,28 @@
       height: 100%;
       border: 0;
     }
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #b3b3b3;
+      background: #0a0a0a;
+      gap: 10px;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 3px solid #282828;
+      border-top-color: #1db954;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
     #fallback {
       position: fixed;
       inset: 0;
@@ -28,27 +50,31 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      color: #e5f0ee;
-      background: #0b1010;
-      padding: 20px;
+      color: #ffffff;
+      background: #121212;
+      padding: 18px;
       text-align: center;
       gap: 10px;
     }
     #fallback a {
-      color: #10b981;
+      color: #000000;
+      background: #1db954;
       font-weight: 700;
       text-decoration: none;
-      border: 1px solid #10b981;
-      padding: 8px 16px;
+      padding: 9px 18px;
       border-radius: 999px;
-      font-size: 13px;
+      font-size: 12.5px;
     }
   </style>
 </head>
 <body>
   <div id="player"></div>
+  <div id="loading">
+    <div class="spinner"></div>
+    <span style="font-size:12px;font-weight:600;">Loading full official song…</span>
+  </div>
   <div id="fallback">
-    <p id="fallback-msg" style="font-size:14px;font-weight:600;">Playback unavailable in embed.</p>
+    <p id="fallback-msg" style="font-size:13px;font-weight:600;color:#e5e5e5;">Embed unavailable for this video.</p>
     <a id="fallback-link" href="https://music.youtube.com" target="_blank" rel="noopener">Open in YouTube Music ↗</a>
   </div>
 
@@ -56,18 +82,35 @@
     const params = new URLSearchParams(window.location.search);
     let currentVideoId = params.get('v') || '';
     const initialStart = Math.max(0, Math.floor(Number(params.get('start') || 0) || 0));
+    const initialAutoplay = params.get('autoplay') === '0' ? 0 : 1;
     let ytPlayer = null;
     let pollTimer = null;
+    let isReady = false;
+    let pendingLoad = null;
 
     function postBridge(payload) {
+      const json = JSON.stringify(payload);
+      // Native Android / iOS WebView JavaScript channel
       try {
         if (window.SongssBridge && window.SongssBridge.postMessage) {
-          window.SongssBridge.postMessage(JSON.stringify(payload));
+          window.SongssBridge.postMessage(json);
+        }
+      } catch (_) {}
+      // Flutter Web iframe parent window
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ source: 'songss-player', ...payload }, '*');
         }
       } catch (_) {}
     }
 
+    function hideLoading() {
+      const el = document.getElementById('loading');
+      if (el) { el.style.opacity = '0'; el.style.display = 'none'; }
+    }
+
     function showFallback(msg, vid) {
+      hideLoading();
       document.getElementById('fallback-msg').textContent = msg;
       document.getElementById('fallback-link').href =
         vid ? ('https://music.youtube.com/watch?v=' + encodeURIComponent(vid)) : 'https://music.youtube.com';
@@ -88,7 +131,7 @@
           const state = ytPlayer.getPlayerState();
           postBridge({ type: 'tick', time: cur, duration: dur, state });
         } catch (_) {}
-      }, 500);
+      }, 450);
     }
 
     function stopPolling() {
@@ -96,62 +139,100 @@
     }
 
     window.onYouTubeIframeAPIReady = function () {
+      const playerVars = {
+        autoplay: initialAutoplay,
+        playsinline: 1,
+        rel: 0,
+        modestbranding: 1,
+        controls: 1,
+        fs: 1,
+        enablejsapi: 1,
+        start: initialStart,
+      };
+      if (window.location.origin && window.location.origin !== 'null') {
+        playerVars.origin = window.location.origin;
+      }
       ytPlayer = new YT.Player('player', {
         videoId: currentVideoId,
-        playerVars: {
-          autoplay: 1,
-          playsinline: 1,
-          rel: 0,
-          modestbranding: 1,
-          controls: 1,
-          fs: 1,
-          start: initialStart,
-          origin: window.location.origin
-        },
+        playerVars,
         events: {
           onReady: (e) => {
+            isReady = true;
             hideFallback();
-            try { e.target.playVideo(); } catch (_) {}
-            postBridge({ type: 'ready', videoId: currentVideoId });
+            hideLoading();
+            if (pendingLoad) {
+              const vid = pendingLoad;
+              pendingLoad = null;
+              window.songssLoad(vid, true);
+            } else if (initialAutoplay === 1) {
+              try { e.target.playVideo(); } catch (_) {}
+            }
+            const dur = ytPlayer.getDuration ? (ytPlayer.getDuration() || 0) : 0;
+            postBridge({ type: 'ready', videoId: currentVideoId, duration: dur });
             startPolling();
           },
           onStateChange: (e) => {
             const code = e.data;
+            if (code === 1 || code === 3) hideLoading();
             const dur = ytPlayer && ytPlayer.getDuration ? (ytPlayer.getDuration() || 0) : 0;
             const cur = ytPlayer && ytPlayer.getCurrentTime ? (ytPlayer.getCurrentTime() || 0) : 0;
             postBridge({ type: 'state', code, time: cur, duration: dur });
           },
           onError: (e) => {
-            showFallback('This video cannot be embedded (Error ' + e.data + ').', currentVideoId);
+            showFallback('Video unavailable in embed (Error ' + e.data + ').', currentVideoId);
             postBridge({ type: 'error', code: e.data, videoId: currentVideoId });
           }
         }
       });
     };
 
-    window.songssLoad = function (vid) {
+    window.songssLoad = function (vid, autoplay = true) {
       if (!vid) return;
       currentVideoId = vid;
       hideFallback();
-      if (ytPlayer && ytPlayer.loadVideoById) {
+      if (!isReady || !ytPlayer || !ytPlayer.loadVideoById) {
+        pendingLoad = vid;
+        return;
+      }
+      if (autoplay) {
         ytPlayer.loadVideoById({ videoId: vid, startSeconds: 0 });
+      } else {
+        ytPlayer.cueVideoById({ videoId: vid, startSeconds: 0 });
       }
     };
     window.songssPlay = function () {
-      if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
+      if (isReady && ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
     };
     window.songssPause = function () {
-      if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+      if (isReady && ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
     };
     window.songssSeek = function (sec) {
-      if (ytPlayer && ytPlayer.seekTo) ytPlayer.seekTo(Number(sec) || 0, true);
+      if (isReady && ytPlayer && ytPlayer.seekTo) ytPlayer.seekTo(Number(sec) || 0, true);
     };
     window.songssSetVolume = function (pct) {
-      if (ytPlayer && ytPlayer.setVolume) ytPlayer.setVolume(Math.max(0, Math.min(100, Number(pct) || 0)));
+      if (isReady && ytPlayer && ytPlayer.setVolume) {
+        ytPlayer.setVolume(Math.max(0, Math.min(100, Number(pct) || 0)));
+      }
     };
     window.songssSetRate = function (rate) {
-      if (ytPlayer && ytPlayer.setPlaybackRate) ytPlayer.setPlaybackRate(Number(rate) || 1);
+      if (isReady && ytPlayer && ytPlayer.setPlaybackRate) {
+        ytPlayer.setPlaybackRate(Number(rate) || 1);
+      }
     };
+
+    // Listen for commands from Flutter Web parent window
+    window.addEventListener('message', (event) => {
+      const msg = event.data;
+      if (!msg || msg.target !== 'songss-player') return;
+      switch (msg.cmd) {
+        case 'load': window.songssLoad(msg.videoId, msg.autoplay !== false); break;
+        case 'play': window.songssPlay(); break;
+        case 'pause': window.songssPause(); break;
+        case 'seek': window.songssSeek(msg.seconds); break;
+        case 'volume': window.songssSetVolume(msg.value); break;
+        case 'rate': window.songssSetRate(msg.value); break;
+      }
+    });
 
     const tag = document.createElement('script');
     tag.src = 'https://www.youtube.com/iframe_api';
