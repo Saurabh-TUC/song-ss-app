@@ -86,7 +86,9 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Song.ss · ${controller.allTracks.length} Full Songs (1950–2026)',
+                      controller.isLoadingLiveCatalog
+                          ? 'Song.ss · Syncing live full-length tracks…'
+                          : 'Song.ss · ${controller.allTracks.length} Full Songs (1950–2026)',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -400,6 +402,121 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 22),
+
+            // Live Lock-Screen Ready Open MP3s (Audius)
+            if (controller.allTracks.any((t) => t.supportsLockScreen)) ...[
+              Row(
+                children: [
+                  Icon(Icons.lock_open_rounded, size: 18, color: cs.primary),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child: Text(
+                      'Screen-Lock Ready (Full MP3)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${controller.allTracks.where((t) => t.supportsLockScreen).length} live',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: cs.primary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 182,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: controller.allTracks
+                      .where((t) => t.supportsLockScreen)
+                      .take(15)
+                      .length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (_, idx) {
+                    final lt = controller.allTracks
+                        .where((t) => t.supportsLockScreen)
+                        .take(15)
+                        .elementAt(idx);
+                    return SizedBox(
+                      width: 132,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => controller.playTrack(lt.id),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Stack(
+                              children: [
+                                TrackArtwork(
+                                  track: lt,
+                                  controller: controller,
+                                  width: 132,
+                                  height: 132,
+                                  borderRadius: 10,
+                                ),
+                                Positioned(
+                                  left: 6,
+                                  top: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.72),
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: Text(
+                                      PlayerController.formatDuration(
+                                        lt.durationSeconds,
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              lt.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${lt.artist} · ${lt.language}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: cs.onSurface.withValues(alpha: 0.65),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
 
             // Made For You Carousel
             Row(

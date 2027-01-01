@@ -47,7 +47,8 @@ class _MainShellState extends State<MainShell> {
       builder: (context, _) {
         final expanded = controller.isNowPlayingExpanded;
         final track = controller.currentTrack;
-        final hasVideo = track.youtubeVideoId != null &&
+        final hasVideo = !track.isDirectFullStream &&
+            track.youtubeVideoId != null &&
             track.youtubeVideoId!.isNotEmpty;
 
         final screens = [

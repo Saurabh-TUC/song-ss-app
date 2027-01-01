@@ -36,11 +36,11 @@ class ProfileScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Song.ss v2.0',
+                    'Song.ss v2.1',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    '$fullCount full official songs · Zero 30s limit',
+                    '$fullCount full songs · Lock-screen MP3 enabled',
                     style: TextStyle(
                       fontSize: 12,
                       color: cs.primary,
@@ -171,39 +171,108 @@ class ProfileScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
-        // YouTube & YouTube Music Live Sync
+        // Multi-Platform & Lock-Screen Playback Hub
         Card(
-          child: ListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            leading: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: cs.primary.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.verified_rounded,
-                color: cs.primary,
-              ),
-            ),
-            title: const Text(
-              'YouTube & YT Music Sync',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-            ),
-            subtitle: Text(
-              controller.youtubeService.hasApiKey
-                  ? 'Full-length YouTube API v3 connected (${controller.syncedYouTubeTracks.length} synced)'
-                  : '$fullCount built-in full songs ready · Add optional YT API key for unlimited live full songs',
-            ),
-            trailing: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: cs.primary,
-                foregroundColor: Colors.black,
-              ),
-              onPressed: () => showYouTubeSyncSheet(context, controller),
-              child: const Text('Sync'),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: cs.primary.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(Icons.lock_open_rounded, color: cs.primary),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Multi-Platform & Lock-Screen Audio',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            '${controller.allTracks.where((t) => t.supportsLockScreen).length} Audius MP3 (lock-screen) · 44 YouTube Official',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.onSurface.withValues(alpha: 0.65),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: cs.primary,
+                        foregroundColor: Colors.black,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () =>
+                          showYouTubeSyncSheet(context, controller),
+                      child: const Text('Sync'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Audius full MP3 tracks keep playing with screen locked and show '
+                  'Android lock-screen controls (Play/Pause/Next/Prev). '
+                  'Spotify, JioSaavn & Gaana open directly for DRM-protected catalogs.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: cs.onSurface.withValues(alpha: 0.65),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      label: const Text('Spotify ↗'),
+                      onPressed: () => launchYouTubeLink(
+                        context,
+                        'https://open.spotify.com/',
+                        'Spotify',
+                      ),
+                    ),
+                    ActionChip(
+                      label: const Text('JioSaavn ↗'),
+                      onPressed: () => launchYouTubeLink(
+                        context,
+                        'https://www.jiosaavn.com/',
+                        'JioSaavn',
+                      ),
+                    ),
+                    ActionChip(
+                      label: const Text('Gaana ↗'),
+                      onPressed: () => launchYouTubeLink(
+                        context,
+                        'https://gaana.com/',
+                        'Gaana',
+                      ),
+                    ),
+                    ActionChip(
+                      label: const Text('YT Music ↗'),
+                      onPressed: () => launchYouTubeLink(
+                        context,
+                        'https://music.youtube.com/',
+                        'YouTube Music',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

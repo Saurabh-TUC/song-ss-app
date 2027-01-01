@@ -51,7 +51,7 @@ class MiniPlayer extends StatelessWidget {
         : track.title;
     final subtitle = controller.isRadioMode && controller.activeStation != null
         ? 'LIVE · ${controller.activeStation!.listeners}'
-        : '${track.artist} · ${track.isFullLength ? "Full Song" : "30s preview"}';
+        : '${track.artist} · ${track.supportsLockScreen ? "Full · Lock-Screen" : (track.isFullLength ? "Full Song" : "30s preview")}';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(horizontalMargin, 0, horizontalMargin, 6),

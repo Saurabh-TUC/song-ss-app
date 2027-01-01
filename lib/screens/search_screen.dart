@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/seed_catalog.dart';
@@ -16,6 +18,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   late final TextEditingController _input;
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -25,6 +28,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _input.dispose();
     super.dispose();
   }
@@ -33,6 +37,17 @@ class _SearchScreenState extends State<SearchScreen> {
     _input.text = q;
     _input.selection = TextSelection.fromPosition(TextPosition(offset: q.length));
     widget.controller.setSearchQuery(q);
+    _scheduleOnlineSearch(q);
+  }
+
+  void _scheduleOnlineSearch(String q) {
+    _debounce?.cancel();
+    final trimmed = q.trim();
+    if (trimmed.length < 2) return;
+    _debounce = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      unawaited(widget.controller.searchOnline(trimmed));
+    });
   }
 
   @override
@@ -42,6 +57,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final query = ctrl.searchQuery.trim();
     final tracks = ctrl.searchTracks(query);
     final artists = ctrl.searchArtists(query);
+    final encoded = Uri.encodeComponent(query);
+    final encodedPlus = Uri.encodeQueryComponent(query);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
@@ -61,7 +78,7 @@ class _SearchScreenState extends State<SearchScreen> {
             IconButton(
               onPressed: () => showYouTubeSyncSheet(context, ctrl),
               icon: const Icon(Icons.sync_rounded),
-              tooltip: 'Sync Live YouTube',
+              tooltip: 'Sync Full-Length Songs',
             ),
             FilledButton.tonalIcon(
               style: FilledButton.styleFrom(
@@ -78,7 +95,12 @@ class _SearchScreenState extends State<SearchScreen> {
         // Iconic Spotify crisp white search bar
         TextField(
           controller: _input,
-          onChanged: ctrl.setSearchQuery,
+          onChanged: (val) {
+            ctrl.setSearchQuery(val);
+            _scheduleOnlineSearch(val);
+          },
+          onSubmitted: (val) => unawaited(ctrl.searchOnline(val)),
+          textInputAction: TextInputAction.search,
           style: const TextStyle(
             color: Colors.black,
             fontSize: 14.5,
@@ -86,7 +108,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           cursorColor: Colors.black,
           decoration: InputDecoration(
-            hintText: 'What do you want to listen to?',
+            hintText: 'Search millions of full songs, artists…',
             hintStyle: const TextStyle(
               color: Color(0xFF555555),
               fontWeight: FontWeight.w500,
@@ -107,12 +129,81 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
+
+        // Cross-platform quick search bar (Spotify · JioSaavn · Gaana · YT Music)
+        if (query.isNotEmpty) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _PlatformChip(
+                  label: 'Spotify ↗',
+                  color: const Color(0xFF1DB954),
+                  onTap: () => launchYouTubeLink(
+                    context,
+                    'https://open.spotify.com/search/$encoded',
+                    'Spotify: $query',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _PlatformChip(
+                  label: 'JioSaavn ↗',
+                  color: const Color(0xFF2BC5B4),
+                  onTap: () => launchYouTubeLink(
+                    context,
+                    'https://www.jiosaavn.com/search/song/$encoded',
+                    'JioSaavn: $query',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _PlatformChip(
+                  label: 'Gaana ↗',
+                  color: const Color(0xFFE72C30),
+                  onTap: () => launchYouTubeLink(
+                    context,
+                    'https://gaana.com/search/$encoded',
+                    'Gaana: $query',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _PlatformChip(
+                  label: 'YT Music ↗',
+                  color: const Color(0xFFFF0033),
+                  onTap: () => launchYouTubeLink(
+                    context,
+                    'https://music.youtube.com/search?q=$encodedPlus',
+                    'YT Music: $query',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (ctrl.isSearchingOnline)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Searching live full-length tracks (Audius / YT)…',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+        ],
 
         if (query.isNotEmpty) ...[
-          if (tracks.isEmpty && artists.isEmpty)
+          if (tracks.isEmpty && artists.isEmpty && !ctrl.isSearchingOnline)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40),
+              padding: const EdgeInsets.symmetric(vertical: 34),
               child: Column(
                 children: [
                   Icon(
@@ -122,27 +213,17 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'No local matches for "$query"',
+                    'No in-app matches for "$query"',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Search & play the full official song directly on YouTube Music.',
+                    'Tap Spotify, JioSaavn, Gaana, or YT Music above to open it directly.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12.5,
                       color: cs.onSurface.withValues(alpha: 0.65),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    onPressed: () => launchYouTubeLink(
-                      context,
-                      'https://music.youtube.com/search?q=${Uri.encodeQueryComponent(query)}',
-                      query,
-                    ),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                    label: Text('Play "$query" on YT Music'),
                   ),
                 ],
               ),
@@ -189,17 +270,19 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               const SizedBox(height: 14),
             ],
-            Text(
-              'FULL SONGS (${tracks.length})',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.9,
-                color: cs.primary,
+            if (tracks.isNotEmpty) ...[
+              Text(
+                'PLAYABLE FULL SONGS (${tracks.length})',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.9,
+                  color: cs.primary,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            ...tracks.map((t) => TrackTile(track: t, controller: ctrl)),
+              const SizedBox(height: 6),
+              ...tracks.map((t) => TrackTile(track: t, controller: ctrl)),
+            ],
           ],
         ] else ...[
           if (ctrl.recentSearches.isNotEmpty) ...[
@@ -304,6 +387,41 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _PlatformChip extends StatelessWidget {
+  const _PlatformChip({
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

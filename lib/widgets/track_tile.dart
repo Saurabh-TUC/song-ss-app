@@ -97,14 +97,35 @@ class TrackTile extends StatelessWidget {
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        if (track.isFullLength) ...[
+                        if (track.supportsLockScreen) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 4.5,
                               vertical: 1,
                             ),
                             decoration: BoxDecoration(
-                              color: cs.primary.withValues(alpha: 0.16),
+                              color: cs.primary.withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(
+                              'LOCK · FULL',
+                              style: TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.2,
+                                color: cs.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                        ] else if (track.isFullLength) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4.5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(3),
                             ),
                             child: Text(
@@ -125,15 +146,15 @@ class TrackTile extends StatelessWidget {
                               vertical: 1,
                             ),
                             decoration: BoxDecoration(
-                              color: cs.secondary.withValues(alpha: 0.18),
+                              color: Colors.amber.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(3),
                             ),
-                            child: Text(
+                            child: const Text(
                               '30S',
                               style: TextStyle(
                                 fontSize: 9,
                                 fontWeight: FontWeight.w800,
-                                color: cs.secondary,
+                                color: Colors.amber,
                               ),
                             ),
                           ),

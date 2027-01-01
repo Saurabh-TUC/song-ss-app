@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:song_ss/main.dart';
 import 'package:song_ss/models/music_models.dart';
 import 'package:song_ss/services/audio_playback_service.dart';
+import 'package:song_ss/services/audius_music_service.dart';
 import 'package:song_ss/services/itunes_music_service.dart';
 import 'package:song_ss/services/youtube_music_service.dart';
 import 'package:song_ss/state/player_controller.dart';
@@ -191,6 +192,46 @@ void main() {
       expect(controller.queue[1], firstBefore);
     });
 
+    test('AudiusMusicService parses full-length MP3 tracks with lock-screen support', () {
+      final tracks = AudiusMusicService.parseTracksResponse(
+        {
+          'data': [
+            {
+              'id': 'SHORT1',
+              'title': 'Too Short Clip',
+              'duration': 20,
+              'is_streamable': true,
+              'user': {'name': 'Tester'},
+            },
+            {
+              'id': 'FULL99',
+              'title': 'Midnight Hindi Lo-Fi Mix',
+              'duration': 245,
+              'genre': 'Bollywood',
+              'mood': 'Chill',
+              'play_count': 42500,
+              'release_date': '2026-12-01T00:00:00Z',
+              'is_streamable': true,
+              'artwork': {'480x480': 'https://example.com/art480.jpg'},
+              'user': {'name': 'DJ Aarav'},
+            },
+          ],
+        },
+        fallbackLanguage: 'English',
+      );
+      expect(tracks.length, 1);
+      final t = tracks.first;
+      expect(t.id, 'au_FULL99');
+      expect(t.language, 'Hindi');
+      expect(t.isDirectFullStream, isTrue);
+      expect(t.supportsLockScreen, isTrue);
+      expect(t.isFullLength, isTrue);
+      expect(t.streamUrl, 'https://api.audius.co/v1/tracks/FULL99/stream?app_name=SongSS');
+      expect(t.spotifySearchUrl, contains('open.spotify.com/search/'));
+      expect(t.jioSaavnSearchUrl, contains('jiosaavn.com/search/song/'));
+      expect(t.gaanaSearchUrl, contains('gaana.com/search/'));
+    });
+
     test('YouTubeMusicService parses API v3 payload and builds URLs', () {
       final result = YouTubeMusicService.parseSearchResponse(
         {
@@ -239,9 +280,9 @@ void main() {
     });
   });
 
-  testWidgets('Song.ss v2.0 renders Spotify-style Home, filters, and all 5 tabs',
+  testWidgets('Song.ss v2.1 renders Spotify-style Home, filters, and all 5 tabs',
       (tester) async {
-    await tester.pumpWidget(const SongSsApp());
+    await tester.pumpWidget(const SongSsApp(autoLoadLiveCatalog: false));
     await tester.pump();
 
     expect(find.text('Haryanvi'), findsOneWidget);
@@ -269,17 +310,17 @@ void main() {
 
     await tester.tap(find.text('Profile'));
     await tester.pump();
-    expect(find.text('YouTube & YT Music Sync'), findsOneWidget);
+    expect(find.text('Multi-Platform & Lock-Screen Audio'), findsOneWidget);
   });
 
-  testWidgets('Song.ss v2.0 fits 360px phone width including persistent NowPlayingOverlay',
+  testWidgets('Song.ss v2.1 fits 360px phone width including persistent NowPlayingOverlay',
       (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const SongSsApp());
+    await tester.pumpWidget(const SongSsApp(autoLoadLiveCatalog: false));
     await tester.pump();
 
     // Expand NowPlayingOverlay by tapping the MiniPlayer title directly
@@ -293,7 +334,7 @@ void main() {
     expect(find.text('Lyrics').hitTestable(), findsOneWidget);
     expect(find.text('Spectrum').hitTestable(), findsOneWidget);
     expect(find.text('YT').hitTestable(), findsOneWidget);
-    expect(find.text('Full Official Song · Uninterrupted Playback'),
+    expect(find.text('Full Official Song · Uninterrupted in-app'),
         findsOneWidget);
   });
 }

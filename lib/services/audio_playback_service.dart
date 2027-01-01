@@ -1,14 +1,17 @@
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Real cross-platform audio engine for Song.ss powered by `audioplayers`.
+/// Cross-platform audio engine for Song.ss powered by `audioplayers`.
 ///
-/// Key fixes for reliable per-song switching on Android/iOS/Web:
-/// - Uses a monotonic [_playToken] so rapid taps cancel stale async loads.
-/// - Always calls `stop()` then `play(source)` directly (never stale `setSource` + `resume`).
-/// - Supports streaming real studio preview URLs (`UrlSource`) with automatic
-///   offline fallback to bundled multi-instrument WAV previews (`AssetSource`).
+/// - Plays **full-length direct MP3 streams** (e.g. Audius open streaming API)
+///   with Android wake-lock & foreground-service audio context so music keeps
+///   playing continuously when the phone screen is locked!
+/// - Uses a monotonic [_playToken] so rapid song taps cancel stale async loads.
+/// - Exposes real position/duration/completion streams to keep the seekbar,
+///   synced lyrics, and Android lock-screen media controls in sync.
 class AudioPlaybackService {
   AudioPlaybackService({bool enableAudio = true}) : _enabled = enableAudio;
 
@@ -16,15 +19,61 @@ class AudioPlaybackService {
   AudioPlayer? _player;
   AudioPlayer? _fxPlayer;
   int _playToken = 0;
+  bool _listenersAttached = false;
+  bool _contextConfigured = false;
+
+  final List<StreamSubscription<dynamic>> _subs = [];
 
   /// Active source currently playing (for diagnostics & tests).
   String? activeSourceKey;
+
+  void Function(Duration position)? onPositionChanged;
+  void Function(Duration duration)? onDurationChanged;
+  VoidCallback? onComplete;
 
   bool _ensurePlayers() {
     if (!_enabled) return false;
     try {
       _player ??= AudioPlayer();
       _fxPlayer ??= AudioPlayer();
+      if (!_contextConfigured) {
+        _contextConfigured = true;
+        unawaited(
+          _player!.setAudioContext(
+            AudioContext(
+              android: const AudioContextAndroid(
+                isSpeakerphoneOn: false,
+                stayAwake: true,
+                contentType: AndroidContentType.music,
+                usageType: AndroidUsageType.media,
+                audioFocus: AndroidAudioFocus.gain,
+              ),
+              iOS: AudioContextIOS(
+                category: AVAudioSessionCategory.playback,
+                options: const {},
+              ),
+            ),
+          ).catchError((_) {}),
+        );
+      }
+      if (!_listenersAttached) {
+        _listenersAttached = true;
+        _subs.add(
+          _player!.onPositionChanged.listen((pos) {
+            onPositionChanged?.call(pos);
+          }),
+        );
+        _subs.add(
+          _player!.onDurationChanged.listen((dur) {
+            onDurationChanged?.call(dur);
+          }),
+        );
+        _subs.add(
+          _player!.onPlayerComplete.listen((_) {
+            onComplete?.call();
+          }),
+        );
+      }
       return true;
     } catch (e) {
       debugPrint('Song.ss audio init skipped: $e');
@@ -32,8 +81,8 @@ class AudioPlaybackService {
     }
   }
 
-  /// Plays a remote studio audio stream [url] (or falls back to [fallbackAsset]
-  /// if [url] is null or fails to stream offline).
+  /// Plays a remote full-length audio stream or preview [url] (falling back
+  /// to [fallbackAsset] only if [url] is null or cannot load offline).
   Future<void> playTrackSource({
     String? url,
     required String fallbackAsset,
@@ -50,7 +99,7 @@ class AudioPlaybackService {
     try {
       await p.stop();
       if (token != _playToken) return;
-      // Stop at the end of preview clips / fallback assets instead of looping endlessly.
+      // Stop cleanly at end of track (PlayerController handles repeat / auto-next).
       await p.setReleaseMode(ReleaseMode.stop);
       await p.setVolume(volume.clamp(0.0, 1.0));
 
@@ -81,6 +130,17 @@ class AudioPlaybackService {
       // Safe no-op during headless widget/unit tests.
     } catch (e) {
       debugPrint('Song.ss playTrackSource error: $e');
+    }
+  }
+
+  Future<void> seek(Duration position) async {
+    if (!_ensurePlayers()) return;
+    try {
+      await _player!.seek(position);
+    } on MissingPluginException {
+      // Safe no-op in tests.
+    } catch (e) {
+      debugPrint('Song.ss seek error: $e');
     }
   }
 
@@ -158,6 +218,10 @@ class AudioPlaybackService {
 
   Future<void> dispose() async {
     _playToken++;
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    _subs.clear();
     try {
       await _player?.dispose();
       await _fxPlayer?.dispose();

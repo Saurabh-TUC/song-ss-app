@@ -159,7 +159,8 @@ class NowPlayingOverlay extends StatelessWidget {
                     Expanded(
                       child: switch (controller.nowPlayingTab) {
                         NowPlayingTab.cover => Center(
-                            child: track.isFullLength
+                            child: (!track.isDirectFullStream &&
+                                    track.isFullLength)
                                 ? SizedBox(height: videoStageHeight)
                                 : AspectRatio(
                                     aspectRatio: 1,
@@ -216,20 +217,24 @@ class NowPlayingOverlay extends StatelessWidget {
                               Row(
                                 children: [
                                   Icon(
-                                    track.isFullLength
-                                        ? Icons.verified_rounded
-                                        : Icons.info_outline_rounded,
+                                    track.supportsLockScreen
+                                        ? Icons.lock_open_rounded
+                                        : (track.isFullLength
+                                            ? Icons.verified_rounded
+                                            : Icons.info_outline_rounded),
                                     size: 13,
                                     color: track.isFullLength
                                         ? cs.primary
-                                        : cs.secondary,
+                                        : Colors.amber,
                                   ),
                                   const SizedBox(width: 5),
                                   Flexible(
                                     child: Text(
-                                      track.isFullLength
-                                          ? 'Full Official Song · Uninterrupted Playback'
-                                          : '30s Discovery Preview · Tap YT for full',
+                                      track.supportsLockScreen
+                                          ? 'Full MP3 · Keeps playing on Screen Lock'
+                                          : (track.isFullLength
+                                              ? 'Full Official Song · Uninterrupted in-app'
+                                              : '30s Discovery Preview · Tap YT for full'),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -237,7 +242,7 @@ class NowPlayingOverlay extends StatelessWidget {
                                         fontWeight: FontWeight.w700,
                                         color: track.isFullLength
                                             ? cs.primary
-                                            : cs.secondary,
+                                            : Colors.amber,
                                       ),
                                     ),
                                   ),

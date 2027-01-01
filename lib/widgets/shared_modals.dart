@@ -148,6 +148,34 @@ Future<void> showTrackOptionsSheet(
               },
             ),
             ListTile(
+              leading: const Icon(Icons.music_video_rounded,
+                  color: Color(0xFF1DB954)),
+              title: const Text('Open in Spotify'),
+              onTap: () {
+                Navigator.pop(ctx);
+                launchYouTubeLink(context, track.spotifySearchUrl, track.title);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.graphic_eq_rounded,
+                  color: Color(0xFF2BC5B4)),
+              title: const Text('Open in JioSaavn'),
+              onTap: () {
+                Navigator.pop(ctx);
+                launchYouTubeLink(
+                    context, track.jioSaavnSearchUrl, track.title);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.radio_rounded,
+                  color: Color(0xFFE72C30)),
+              title: const Text('Open in Gaana'),
+              onTap: () {
+                Navigator.pop(ctx);
+                launchYouTubeLink(context, track.gaanaSearchUrl, track.title);
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.share_rounded),
               title: const Text('Share Lyric Card'),
               onTap: () {
@@ -925,7 +953,7 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'YouTube & YT Music Sync',
+                        'Multi-Platform Live Sync',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -936,10 +964,10 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'All 44 built-in songs play COMPLETE full-length official audio '
-                  'with zero 30s cutoff. Add your optional YouTube Data API v3 key '
-                  'below to sync unlimited new full-length YouTube / YT Music releases. '
-                  'Leaving it blank syncs 30s iTunes discovery previews (badged 30S).',
+                  'Tap Sync Live to pull FULL-LENGTH open MP3 songs from Audius '
+                  '(zero API key, supports screen-lock playback!). Add an optional '
+                  'YouTube Data API v3 key below to also sync unlimited official '
+                  'YouTube & YT Music releases.',
                   style: TextStyle(
                     fontSize: 12,
                     color: cs.onSurface.withValues(alpha: 0.7),
@@ -950,8 +978,8 @@ class _YouTubeSyncSheetBodyState extends State<_YouTubeSyncSheetBody> {
                   controller: _apiKeyCtrl,
                   obscureText: true,
                   decoration: const InputDecoration(
-                    labelText: 'YouTube Data API v3 Key (For unlimited full songs)',
-                    hintText: 'Blank = 30s iTunes discovery previews only',
+                    labelText: 'YouTube Data API v3 Key (Optional)',
+                    hintText: 'Blank = Audius full-length lock-screen MP3 sync',
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),

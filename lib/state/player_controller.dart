@@ -6,50 +6,96 @@ import 'package:material_ui/material_ui.dart';
 import '../data/seed_catalog.dart';
 import '../models/music_models.dart';
 import '../services/audio_playback_service.dart';
+import '../services/audius_music_service.dart';
 import '../services/itunes_music_service.dart';
+import '../services/songss_audio_handler.dart';
 import '../services/youtube_music_service.dart';
 
-/// Central reactive controller for Song.ss playback, 1950–2026 catalog,
-/// real unique per-song studio audio (`ItunesMusicService` + `audioplayers`),
-/// optional official YouTube Data API v3 sync, library, queue, EQ, caller tunes,
-/// sleep timer, search, and listening stats.
+/// Central reactive controller for Song.ss playback, 1950–2026 verified YouTube
+/// catalog, live full-length **Audius** open MP3 streaming (with true Android
+/// screen-lock & notification controls via `audio_service`), optional official
+/// YouTube Data API v3 sync, and cross-platform Spotify/JioSaavn/Gaana search.
 class PlayerController extends ChangeNotifier {
   PlayerController({
     YouTubeMusicService? youtubeService,
+    AudiusMusicService? audiusService,
     ItunesMusicService? itunesService,
     AudioPlaybackService? audioService,
+    this.audioHandler,
     this.resolveStreamsOnline = true,
   })  : youtubeService = youtubeService ?? YouTubeMusicService(),
+        audiusService = audiusService ?? AudiusMusicService(),
         itunesService = itunesService ?? ItunesMusicService(),
         audioService = audioService ?? AudioPlaybackService(),
         _playlists = createSeedPlaylists(),
-        _queue = kSeedTracks.map((t) => t.id).toList();
+        _queue = kSeedTracks.map((t) => t.id).toList() {
+    this.audioService.onPositionChanged = (pos) {
+      if (isPlayingFullSong || !isPlayingDirectFullAudio) return;
+      currentPositionSeconds = pos.inMilliseconds / 1000.0;
+      _pushLockScreenState();
+      notifyListeners();
+    };
+    this.audioService.onDurationChanged = (dur) {
+      if (isPlayingFullSong || !isPlayingDirectFullAudio) return;
+      if (dur.inSeconds > 0) {
+        externalDurationSeconds = dur.inMilliseconds / 1000.0;
+        _pushLockScreenState();
+        notifyListeners();
+      }
+    };
+    this.audioService.onComplete = () {
+      if (isPlayingFullSong) return;
+      handleExternalTrackEnded();
+    };
+
+    final handler = audioHandler;
+    if (handler != null) {
+      handler.onPlayRequested = () {
+        if (!isPlaying) togglePlayPause();
+      };
+      handler.onPauseRequested = () {
+        if (isPlaying) togglePlayPause();
+      };
+      handler.onNextRequested = nextTrack;
+      handler.onPreviousRequested = previousTrack;
+      handler.onSeekRequested = (pos) => seekTo(pos.inMilliseconds / 1000.0);
+    }
+  }
 
   final YouTubeMusicService youtubeService;
+  final AudiusMusicService audiusService;
   final ItunesMusicService itunesService;
   final AudioPlaybackService audioService;
+  final SongSsAudioHandler? audioHandler;
   final bool resolveStreamsOnline;
   final Random _random = Random();
   Timer? _playbackTimer;
   double volume = 0.85;
   int _playbackRequestId = 0;
 
-  // Per-track dynamic studio preview & artwork cache
+  // Per-track dynamic preview & artwork cache
   final Map<String, String> _previewUrlCache = {};
   final Map<String, String> _artworkUrlCache = {};
   bool isLoadingAudio = false;
-  bool isPlayingRealStream = false;
-  bool isPlayingFullSong = false;
+  bool isPlayingRealStream = true;
+  bool isPlayingFullSong = true;
+  bool isPlayingDirectFullAudio = false;
+  bool isLoadingLiveCatalog = false;
+  bool isSearchingOnline = false;
+  String? onlineSearchError;
+  List<Track> onlineSearchResults = [];
   double externalDurationSeconds = 0;
   double pendingSeekSeconds = 0;
   int seekNonce = 0;
 
-  /// Active track duration, preferring the real YouTube IFrame duration
-  /// when playing a full-length official song.
+  /// Active track duration, preferring the real YouTube / MP3 player duration.
   double get effectiveDurationSeconds =>
-      (isPlayingFullSong && externalDurationSeconds > 0)
+      ((isPlayingFullSong || isPlayingDirectFullAudio) &&
+              externalDurationSeconds > 0)
           ? externalDurationSeconds
           : currentTrack.durationSeconds.toDouble();
+
+  bool get lockScreenPlaybackAvailable => audioHandler != null;
 
   /// Controls whether the full-screen Spotify-style Now Playing overlay is
   /// expanded. The embedded YouTube player remains mounted and playing in
@@ -142,8 +188,8 @@ class PlayerController extends ChangeNotifier {
   List<UserPlaylist> get playlists => List.unmodifiable(_playlists);
   List<Track> get syncedYouTubeTracks => List.unmodifiable(_syncedTracks);
 
-  /// Full combined catalog: live-synced tracks first + curated 1950–2026 seed tracks.
-  List<Track> get allTracks => [..._syncedTracks, ...kSeedTracks];
+  /// Full combined catalog: 44 curated official tracks + live Audius / YouTube tracks.
+  List<Track> get allTracks => [...kSeedTracks, ..._syncedTracks];
 
   Track get currentTrack => trackById(currentTrackId);
 
@@ -248,10 +294,89 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Smart live sync:
-  /// - Uses official **YouTube Data API v3** when an API key is provided.
-  /// - Automatically falls back to **Apple's public iTunes Search API** (no key required!)
-  ///   so users never see a "Missing API key" error and receive real playable studio audio.
+  /// Automatically pulls 60+ trending & regional full-length **Audius** songs
+  /// on startup so Song.ss opens with 100+ full-length playable tracks!
+  Future<void> bootstrapLiveCatalog() async {
+    if (!resolveStreamsOnline || isLoadingLiveCatalog) return;
+    isLoadingLiveCatalog = true;
+    notifyListeners();
+    try {
+      final songs = await audiusService.fetchRegionalShowcase();
+      if (songs.isNotEmpty) {
+        _mergeSyncedTracks(songs);
+        lastSyncedAt = DateTime.now();
+        lastSyncSource = 'Audius Full-Length + YouTube';
+        lastSyncQuery = 'Trending · Hindi · Haryanvi · Bhojpuri · Punjabi';
+      }
+    } catch (_) {
+      // Silently keep curated 44-track YouTube catalog if offline.
+    } finally {
+      isLoadingLiveCatalog = false;
+      notifyListeners();
+    }
+  }
+
+  /// Searches live online for **full-length playable songs** (Audius Open MP3
+  /// + optional YouTube Data API v3 when user provides a key) and merges them
+  /// into Song.ss immediately so users can discover & play far beyond 44 tracks.
+  Future<List<Track>> searchOnline(String rawQuery) async {
+    final q = rawQuery.trim();
+    if (q.isEmpty) {
+      onlineSearchResults = [];
+      onlineSearchError = null;
+      notifyListeners();
+      return [];
+    }
+    isSearchingOnline = true;
+    onlineSearchError = null;
+    notifyListeners();
+
+    try {
+      final combined = <Track>[];
+      final futures = <Future<void>>[
+        audiusService
+            .searchTracks(
+              query: q,
+              fallbackLanguage:
+                  selectedLanguage == 'All' ? 'Hindi' : selectedLanguage,
+              limit: 25,
+            )
+            .then(combined.addAll)
+            .catchError((_) {}),
+      ];
+      if (youtubeService.hasApiKey) {
+        futures.add(
+          youtubeService
+              .searchMusic(
+                language: selectedLanguage,
+                decade: selectedDecade,
+                keyword: q,
+                order: 'relevance',
+              )
+              .then((res) => combined.addAll(res.tracks))
+              .catchError((_) {}),
+        );
+      }
+      await Future.wait(futures);
+      _mergeSyncedTracks(combined);
+      onlineSearchResults = combined;
+      return combined;
+    } catch (e) {
+      onlineSearchError = e
+          .toString()
+          .replaceFirst('Bad state: ', '')
+          .replaceFirst('Exception: ', '');
+      return [];
+    } finally {
+      isSearchingOnline = false;
+      notifyListeners();
+    }
+  }
+
+  /// Smart multi-source live sync:
+  /// 1. Uses official **YouTube Data API v3** when an API key is provided.
+  /// 2. Otherwise syncs **full-length open MP3 tracks** from **Audius** (zero key,
+  ///    complete songs, **screen-lock playback ready!**) — zero 30s cutoff!
   Future<({int added, String source})> syncLiveMusic({
     String? language,
     String? decade,
@@ -278,24 +403,30 @@ class PlayerController extends ChangeNotifier {
         final added = _mergeSyncedTracks(result.tracks);
         lastSyncedAt = result.syncedAt;
         lastSyncQuery = result.queryUsed;
-        lastSyncSource = 'YouTube Data API v3';
+        lastSyncSource = 'YouTube Data API v3 (Full)';
         nextYouTubePageToken = result.nextPageToken;
-        return (added: added, source: 'YouTube Data API v3');
+        return (added: added, source: 'YouTube Data API v3 (Full)');
       }
 
-      // Zero-key live catalog sync with REAL playable studio audio & artwork!
-      final songs = await itunesService.searchSongs(
-        language: lang,
-        decade: era,
-        keyword: keyword,
-        limit: 25,
-      );
-      final added = _mergeSyncedTracks(songs);
+      // Zero-key FULL-LENGTH streaming sync via Audius Open API (supports screen lock!)
+      final q = [
+        if (keyword.trim().isNotEmpty) keyword.trim(),
+        if (lang != 'All') lang,
+        if (era != 'All Eras') era,
+      ].join(' ');
+      final audiusSongs = q.isEmpty
+          ? await audiusService.fetchRegionalShowcase()
+          : await audiusService.searchTracks(
+              query: q,
+              fallbackLanguage: lang == 'All' ? 'Hindi' : lang,
+              limit: 25,
+            );
+      final added = _mergeSyncedTracks(audiusSongs);
       lastSyncedAt = DateTime.now();
-      lastSyncQuery = '$lang · $era ${keyword.trim()}'.trim();
-      lastSyncSource = 'Live Studio Catalog';
+      lastSyncQuery = q.isEmpty ? 'Trending & Regional' : q;
+      lastSyncSource = 'Audius Full-Length (Lock-Screen)';
       nextYouTubePageToken = null;
-      return (added: added, source: 'Live Studio Catalog');
+      return (added: added, source: 'Audius Full-Length (Lock-Screen)');
     } catch (e) {
       final clean = e
           .toString()
@@ -391,10 +522,13 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Plays [trackId], immediately canceling any previous audio stream.
-  /// - If the track has a verified `youtubeVideoId`, plays the **complete full-length
-  ///   official song** inside the embedded YouTube IFrame Player (`NowPlayingSheet`).
-  /// - Otherwise resolves a studio preview via iTunes Search API (with offline WAV fallback).
+  /// Plays [trackId], immediately canceling any previous audio stream:
+  /// 1. If the track is a **direct full-length stream** (e.g. Audius open MP3),
+  ///    plays through `AudioPlaybackService` + `SongSsAudioHandler` with **TRUE
+  ///    Android screen-lock & notification controls**.
+  /// 2. If the track has a verified `youtubeVideoId`, plays the complete official
+  ///    song inside the persistent in-app YouTube player.
+  /// 3. Otherwise resolves a 30s iTunes preview / offline WAV fallback.
   void playTrack(String trackId, {RadioStation? station}) {
     final changedTrack = currentTrackId != trackId;
     if (changedTrack) {
@@ -413,18 +547,42 @@ class PlayerController extends ChangeNotifier {
     final reqId = ++_playbackRequestId;
     final track = currentTrack;
 
-    // Prefer COMPLETE FULL-LENGTH official song inside the persistent in-app YouTube player!
-    if (track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty) {
+    // 1. Direct FULL-LENGTH MP3 stream (Audius) — supports SCREEN-LOCK playback!
+    if (track.isDirectFullStream) {
       _stopTimer();
-      unawaited(audioService.stop());
-      isPlayingFullSong = true;
+      isPlayingFullSong = false;
+      isPlayingDirectFullAudio = true;
       isPlayingRealStream = true;
       isLoadingAudio = false;
+      unawaited(
+        audioService.playTrackSource(
+          url: track.streamUrl,
+          fallbackAsset: track.audioAssetPath,
+          volume: volume,
+          speed: playbackSpeed,
+        ),
+      );
+      _pushLockScreenState();
       notifyListeners();
       return;
     }
 
+    // 2. Complete FULL-LENGTH official song inside persistent YouTube player!
+    if (track.youtubeVideoId != null && track.youtubeVideoId!.isNotEmpty) {
+      _stopTimer();
+      unawaited(audioService.stop());
+      isPlayingDirectFullAudio = false;
+      isPlayingFullSong = true;
+      isPlayingRealStream = true;
+      isLoadingAudio = false;
+      _pushLockScreenState();
+      notifyListeners();
+      return;
+    }
+
+    // 3. Discovery preview (30s) or offline WAV fallback
     isPlayingFullSong = false;
+    isPlayingDirectFullAudio = false;
     _startTimer();
     final knownUrl = previewUrlForTrack(track);
 
@@ -439,6 +597,7 @@ class PlayerController extends ChangeNotifier {
           speed: playbackSpeed,
         ),
       );
+      _pushLockScreenState();
       notifyListeners();
       return;
     }
@@ -454,6 +613,7 @@ class PlayerController extends ChangeNotifier {
           speed: playbackSpeed,
         ),
       );
+      _pushLockScreenState();
       notifyListeners();
       return;
     }
@@ -466,16 +626,41 @@ class PlayerController extends ChangeNotifier {
     unawaited(_resolveAndPlayTrack(reqId, track));
   }
 
+  void _pushLockScreenState() {
+    final handler = audioHandler;
+    if (handler == null) return;
+    final track = currentTrack;
+    final durMs = (effectiveDurationSeconds * 1000).round();
+    final posMs = (currentPositionSeconds * 1000).round();
+    handler.updateNowPlaying(
+      id: track.id,
+      title: isRadioMode && activeStation != null
+          ? activeStation!.name
+          : track.title,
+      artist: isRadioMode && activeStation != null
+          ? 'LIVE · ${activeStation!.tagline}'
+          : track.artist,
+      album: track.album,
+      duration: Duration(milliseconds: max(0, durMs)),
+      position: Duration(milliseconds: max(0, posMs)),
+      playing: isPlaying,
+      speed: playbackSpeed,
+      artUrl: artworkForTrack(track),
+    );
+  }
+
   /// Called by the embedded YouTube IFrame Player to keep progress & lyrics synced.
   void syncExternalProgress(double seconds, double duration) {
     currentPositionSeconds = seconds;
     if (duration > 0) externalDurationSeconds = duration;
+    _pushLockScreenState();
     notifyListeners();
   }
 
   void setExternalPlaying(bool playing) {
     if (isPlaying == playing) return;
     isPlaying = playing;
+    _pushLockScreenState();
     notifyListeners();
   }
 
@@ -484,14 +669,21 @@ class PlayerController extends ChangeNotifier {
       sleepEndOfTrack = false;
       isPlaying = false;
       currentPositionSeconds = 0;
+      _pushLockScreenState();
       notifyListeners();
       return;
     }
     if (repeatMode == PlaybackRepeatMode.one) {
       currentPositionSeconds = 0;
-      pendingSeekSeconds = 0;
-      seekNonce++;
+      if (isPlayingDirectFullAudio) {
+        unawaited(audioService.seek(Duration.zero));
+        unawaited(audioService.resume());
+      } else {
+        pendingSeekSeconds = 0;
+        seekNonce++;
+      }
       isPlaying = true;
+      _pushLockScreenState();
       notifyListeners();
       return;
     }
@@ -500,6 +692,7 @@ class PlayerController extends ChangeNotifier {
     } else {
       isPlaying = false;
       currentPositionSeconds = 0;
+      _pushLockScreenState();
       notifyListeners();
     }
   }
@@ -548,6 +741,29 @@ class PlayerController extends ChangeNotifier {
     isPlaying = !isPlaying;
     if (isPlayingFullSong) {
       // Persistent YouTube player listens to isPlaying and plays/pauses seamlessly.
+      _pushLockScreenState();
+      notifyListeners();
+      return;
+    }
+    if (isPlayingDirectFullAudio) {
+      if (isPlaying) {
+        if (currentPositionSeconds > 0 &&
+            audioService.activeSourceKey == currentTrack.streamUrl) {
+          unawaited(audioService.resume());
+        } else {
+          unawaited(
+            audioService.playTrackSource(
+              url: currentTrack.streamUrl,
+              fallbackAsset: currentTrack.audioAssetPath,
+              volume: volume,
+              speed: playbackSpeed,
+            ),
+          );
+        }
+      } else {
+        unawaited(audioService.pause());
+      }
+      _pushLockScreenState();
       notifyListeners();
       return;
     }
@@ -576,6 +792,7 @@ class PlayerController extends ChangeNotifier {
       _stopTimer();
       unawaited(audioService.pause());
     }
+    _pushLockScreenState();
     notifyListeners();
   }
 
@@ -597,7 +814,10 @@ class PlayerController extends ChangeNotifier {
       if (isPlayingFullSong) {
         pendingSeekSeconds = 0;
         seekNonce++;
+      } else if (isPlayingDirectFullAudio) {
+        unawaited(audioService.seek(Duration.zero));
       }
+      _pushLockScreenState();
       notifyListeners();
       return;
     }
@@ -613,7 +833,14 @@ class PlayerController extends ChangeNotifier {
     if (isPlayingFullSong) {
       pendingSeekSeconds = currentPositionSeconds;
       seekNonce++;
+    } else if (isPlayingDirectFullAudio) {
+      unawaited(
+        audioService.seek(
+          Duration(milliseconds: (currentPositionSeconds * 1000).round()),
+        ),
+      );
     }
+    _pushLockScreenState();
     notifyListeners();
   }
 
@@ -855,6 +1082,7 @@ class PlayerController extends ChangeNotifier {
     _playbackRequestId++;
     _stopTimer();
     unawaited(audioService.dispose());
+    audiusService.dispose();
     itunesService.dispose();
     youtubeService.dispose();
     super.dispose();
