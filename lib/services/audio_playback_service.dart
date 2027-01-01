@@ -50,7 +50,8 @@ class AudioPlaybackService {
     try {
       await p.stop();
       if (token != _playToken) return;
-      await p.setReleaseMode(ReleaseMode.loop);
+      // Stop at the end of preview clips / fallback assets instead of looping endlessly.
+      await p.setReleaseMode(ReleaseMode.stop);
       await p.setVolume(volume.clamp(0.0, 1.0));
 
       if (url != null && url.isNotEmpty) {

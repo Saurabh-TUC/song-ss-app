@@ -118,8 +118,6 @@ class ItunesMusicService {
       final year = releaseDate != null
           ? (DateTime.tryParse(releaseDate)?.year ?? DateTime.now().year)
           : DateTime.now().year;
-      final millis = (item['trackTimeMillis'] as num?)?.toInt() ?? 210000;
-      final durSec = (millis / 1000).round().clamp(30, 900);
       final artwork = (item['artworkUrl100'] as String?)
           ?.replaceAll('100x100bb', '600x600bb');
       final explicit = item['trackExplicitness'] == 'explicit';
@@ -133,15 +131,15 @@ class ItunesMusicService {
           album: album,
           language: lang,
           genre: genre,
-          mood: 'Live Sync',
-          durationSeconds: durSec,
+          mood: 'Preview',
+          durationSeconds: 30,
           year: year,
           coverAsset: _fallbackCover(lang),
           accentColor: _accentForLanguage(lang),
           bpm: 100,
-          playsLabel: 'Studio Preview',
+          playsLabel: '30-sec Preview',
           trendRank: 40 + i,
-          qualityLabel: 'AAC Studio',
+          qualityLabel: 'AAC Preview',
           sizeMb: 0,
           explicit: explicit,
           thumbnailUrl: artwork,
@@ -150,13 +148,13 @@ class ItunesMusicService {
           lyrics: [
             LyricLine(
               timestampSeconds: 0,
-              text: 'Streaming official studio preview of "$title"',
+              text: 'Playing an official 30-second studio preview',
               translation: '$artist · $album ($year)',
             ),
             const LyricLine(
               timestampSeconds: 15,
-              text: 'Tap YT below to play the full official song',
-              translation: 'Synced live via Song.ss',
+              text: 'Tap YT to play the complete official song',
+              translation: 'Apple preview clips are 30 seconds',
             ),
           ],
         ),
