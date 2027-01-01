@@ -1,34 +1,32 @@
-# Song.ss v2.1 — Full-Length Music App with Screen-Lock Playback
+# Song.ss v2.2 — Android Music App
 
-A **Spotify × JioSaavn × Gaana**-inspired mobile & web music app built with **Flutter**, combining:
-- **100+ instant full-length songs on launch** (**44** curated official YouTube tracks spanning Hindi 1951–2026, Haryanvi, Bhojpuri, Punjabi & English + **60+ live open full-length MP3 tracks** from **Audius**!)
-- **Live search across millions of open full-length tracks** via Audius (zero API key) + optional **YouTube Data API v3**
-- **One-tap cross-platform search & launch** for **Spotify**, **JioSaavn**, **Gaana**, and **YouTube Music**
-- **True Android screen-lock & notification playback** (`audio_service` Foreground Media Service + `WAKE_LOCK` + `AudioSession`) for direct full-length MP3 streams!
+An **Android-first**, Spotify-style music app built with **Flutter** featuring a refined **Midnight Velvet + Electric Mint** theme, **clean Home screen**, **prominent Sync button**, **in-app GitHub APK Update button**, **Android screen-lock playback**, and **zero-key YouTube / YouTube Music link playback**.
 
-## Live Links
-- **Live Web App:** https://saurabh-tuc.github.io/song-ss-app/
-- **Android APK Download (v2.1.0 · Build 6):** https://saurabh-tuc.github.io/song-ss-app/downloads/Song.ss.apk
-- **Player Wrapper:** https://saurabh-tuc.github.io/song-ss-app/player.html
+## Download for Android
+- **Direct APK Download (v2.2.0 · Build 7):** https://saurabh-tuc.github.io/song-ss-app/downloads/Song.ss.apk
+- *(Installs directly over earlier versions — `com.songss.song_ss`, `versionCode=7`)*
+- *(GitHub Pages also hosts `player.html` and `version.json` for in-app playback and the Settings **Update** button.)*
 
-## UI Screenshots
+## UI Screenshots (v2.2.0 — Midnight Velvet + Mint)
 
-| Home (100+ Full Songs) | Now Playing | Search (Spotify / JioSaavn / Gaana / YT) |
+| Clean Home + Sync Button | Search + YT Link + Platforms | Settings + Update Button |
 | :---: | :---: | :---: |
-| <img src="screenshots/01_home.png" width="240" alt="Song.ss Home Screen" /> | <img src="screenshots/02_now_playing.png" width="240" alt="Song.ss Now Playing Screen" /> | <img src="screenshots/03_search.png" width="240" alt="Song.ss Search Screen" /> |
+| <img src="screenshots/01_home.png" width="240" alt="Song.ss Clean Home Screen" /> | <img src="screenshots/03_search.png" width="240" alt="Song.ss Search Screen" /> | <img src="screenshots/06_profile.png" width="240" alt="Song.ss Settings & Update Button" /> |
 
-| Screen-Lock Ready (Full MP3) | Radio & Podcasts | Profile & Multi-Platform Hub |
+| Now Playing (Full Song) | Screen-Lock Ready (Full MP3) | Radio & Podcasts |
 | :---: | :---: | :---: |
-| <img src="screenshots/07_lockscreen_catalog.png" width="240" alt="Song.ss Lock-Screen Ready Section" /> | <img src="screenshots/04_radio.png" width="240" alt="Song.ss Radio Screen" /> | <img src="screenshots/06_profile.png" width="240" alt="Song.ss Profile Screen" /> |
+| <img src="screenshots/02_now_playing.png" width="240" alt="Song.ss Now Playing" /> | <img src="screenshots/07_lockscreen_catalog.png" width="240" alt="Song.ss Lock-Screen Ready" /> | <img src="screenshots/04_radio.png" width="240" alt="Song.ss Radio Screen" /> |
 
-## What's New in v2.1.0
-- **Beyond 44 Tracks (Keyless Full-Length Live Catalog):** Added [`AudiusMusicService`](lib/services/audius_music_service.dart) (`https://api.audius.co/v1`). Song.ss automatically loads **60+ live full-length MP3 tracks** (Trending, Hindi, Punjabi, Haryanvi, Bhojpuri) on startup alongside the 44 verified official YouTube tracks — and **Search** queries Audius live for full-length songs.
-- **Screen-Lock / Background Audio Playback:** Integrated `audio_service` + `audio_session` with [`SongSsAudioHandler`](lib/services/songss_audio_handler.dart), `AudioServiceActivity`, `WAKE_LOCK`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, and lock-screen Play/Pause/Next/Prev/Seek controls. All direct full-length MP3 streams (`LOCK · FULL`) keep playing seamlessly when the phone screen is locked!
-- **Multi-Platform Launch Strip:** Search & Track Options include one-tap deep links to **Spotify**, **JioSaavn**, **Gaana**, and **YouTube Music** so any DRM-protected song opens instantly in its official platform.
-- **Clean Typography & Ordering:** Curated 1950–2026 classics stay pinned cleanly at the top of Home, while live Audius titles strip underscores and percent-escapes automatically.
-- **Honest Preview Handling:** Apple iTunes fallback tracks (if ever used) are clearly badged `30S`, capped at `30s` duration, and use `ReleaseMode.stop`.
+## What's New in v2.2.0
+1. **Direct In-App `Update` Button (`Profile → App Updates`):** Checks `version.json` on GitHub Pages in real time and downloads the newest `Song.ss.apk` directly on your Android phone with one tap.
+2. **Play ANY Song from YouTube / YouTube Music (All Languages Worldwide):**
+   - **Zero-key `Paste YT Link`:** Copy any `youtube.com`, `youtu.be`, or `music.youtube.com` link and paste it straight into Song.ss — pulls the real title, artist & HQ thumbnail via YouTube's public `oEmbed` API and plays the complete song in-app!
+   - **Persistent YouTube Data API v3 Key:** Add your optional key once in **Sync / API Key** (saved permanently via `SharedPreferences`) to search & play all live YouTube & YouTube Music songs inside the app.
+   - **Open Global Full-Length Catalog (Audius):** Auto-loads 60+ live trending & regional full-length MP3 tracks on launch and searches live with **screen-lock playback enabled**.
+3. **Cleaner Home Screen + Prominent `Sync` Pill:** Replaced stacked pill rows with one clean filter bar + **Filter** modal (18 global & Indian languages + eras `1950s`–`2020s`), a prominent green **Sync** pill in the header, a crisp **2×2 Quick Grid**, and a **Play Any Song on YouTube** shortcut card.
+4. **Refined UI & Theme:** Upgraded to the layered **Midnight Velvet + Electric Mint** palette (`#090B0E` / `#171C24` / `#1ED760`), soft pill buttons, mint active nav pill, and cohesive Light Mode.
+5. **Android Screen-Lock Playback:** Full foreground media service (`audio_service` + `audio_session` + `WAKE_LOCK`) keeps `LOCK · FULL` MP3 tracks playing continuously with Android lock-screen controls.
 
-## Transparency Note
-- Direct full-length **Audius MP3 streams** keep playing with the screen locked on Android with zero subscription or API key.
-- **Official YouTube embeds** play complete songs inside the app (and across tabs via the persistent player), and pause on screen-lock per YouTube's Terms of Service unless using YouTube Premium.
-- DRM-protected full catalogs from **Spotify, JioSaavn, and Gaana** cannot be legally ripped or scraped into a third-party app; Song.ss provides instant one-tap links into those official platforms instead.
+## Notes
+- YouTube embeds require YouTube's player origin (`player.html`) and pause on screen-lock per YouTube's policy (YouTube Premium is required by YouTube for screen-off YT playback).
+- Audius direct MP3 streams (`LOCK · FULL`) keep playing with the Android screen locked with zero API key or subscription.

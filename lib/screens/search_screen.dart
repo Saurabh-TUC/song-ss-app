@@ -129,6 +129,32 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => showPasteYouTubeLinkSheet(context, ctrl),
+                icon: const Icon(Icons.link_rounded, size: 17),
+                label: const Text('Paste YT Link'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => showYouTubeSyncSheet(context, ctrl),
+                icon: const Icon(Icons.sync_rounded, size: 17),
+                label: const Text('Sync Live'),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
 
         // Cross-platform quick search bar (Spotify · JioSaavn · Gaana · YT Music)

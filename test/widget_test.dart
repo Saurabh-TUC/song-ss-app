@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:song_ss/main.dart';
 import 'package:song_ss/models/music_models.dart';
+import 'package:song_ss/services/app_update_service.dart';
 import 'package:song_ss/services/audio_playback_service.dart';
 import 'package:song_ss/services/audius_music_service.dart';
 import 'package:song_ss/services/itunes_music_service.dart';
+import 'package:song_ss/services/youtube_link_importer.dart';
 import 'package:song_ss/services/youtube_music_service.dart';
 import 'package:song_ss/state/player_controller.dart';
 import 'package:song_ss/widgets/mini_player.dart';
@@ -232,6 +234,41 @@ void main() {
       expect(t.gaanaSearchUrl, contains('gaana.com/search/'));
     });
 
+    test('AppUpdateService detects newer build and version from GitHub manifest', () {
+      final newer = AppUpdateService.parseVersionPayload(
+        {'version': '2.3.0', 'build_number': '8'},
+        currentVersion: '2.2.0',
+        currentBuild: 7,
+      );
+      expect(newer.isUpdateAvailable, isTrue);
+      expect(newer.downloadUrl, contains('Song.ss.apk'));
+
+      final same = AppUpdateService.parseVersionPayload(
+        {'version': '2.2.0', 'build_number': '7'},
+        currentVersion: '2.2.0',
+        currentBuild: 7,
+      );
+      expect(same.isUpdateAvailable, isFalse);
+    });
+
+    test('YouTubeLinkImporter extracts video IDs from all YouTube URL formats', () {
+      expect(
+        YouTubeLinkImporter.extractVideoId('https://youtu.be/Q3Sy8rdD_3Y?si=abc'),
+        'Q3Sy8rdD_3Y',
+      );
+      expect(
+        YouTubeLinkImporter.extractVideoId(
+            'https://music.youtube.com/watch?v=BddP6PYo2gs&list=RDAMVM'),
+        'BddP6PYo2gs',
+      );
+      expect(
+        YouTubeLinkImporter.extractVideoId('https://youtube.com/shorts/4NRXx6U8ABQ'),
+        '4NRXx6U8ABQ',
+      );
+      expect(YouTubeLinkImporter.extractVideoId('LK7-_dgAVQE'), 'LK7-_dgAVQE');
+      expect(YouTubeLinkImporter.extractVideoId('not-a-valid-link'), isNull);
+    });
+
     test('YouTubeMusicService parses API v3 payload and builds URLs', () {
       final result = YouTubeMusicService.parseSearchResponse(
         {
@@ -280,14 +317,22 @@ void main() {
     });
   });
 
-  testWidgets('Song.ss v2.1 renders Spotify-style Home, filters, and all 5 tabs',
+  testWidgets('Song.ss v2.2 renders clean Home, Sync button, Filter sheet, Update button, and all 5 tabs',
       (tester) async {
     await tester.pumpWidget(const SongSsApp(autoLoadLiveCatalog: false));
     await tester.pump();
 
+    expect(find.text('Sync'), findsOneWidget);
+    expect(find.text('Filter'), findsOneWidget);
+    expect(find.text('Paste YT Link'), findsOneWidget);
+
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
     expect(find.text('Haryanvi'), findsOneWidget);
     expect(find.text('Bhojpuri'), findsOneWidget);
     expect(find.text('1950s'), findsOneWidget);
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
       find.text('Song.ss Hot Charts'),
@@ -310,10 +355,11 @@ void main() {
 
     await tester.tap(find.text('Profile'));
     await tester.pump();
-    expect(find.text('Multi-Platform & Lock-Screen Audio'), findsOneWidget);
+    expect(find.text('App Updates (GitHub)'), findsOneWidget);
+    expect(find.text('Update'), findsOneWidget);
   });
 
-  testWidgets('Song.ss v2.1 fits 360px phone width including persistent NowPlayingOverlay',
+  testWidgets('Song.ss v2.2 fits 360px phone width including persistent NowPlayingOverlay',
       (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;

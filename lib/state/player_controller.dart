@@ -2,31 +2,38 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/seed_catalog.dart';
 import '../models/music_models.dart';
+import '../services/app_update_service.dart';
 import '../services/audio_playback_service.dart';
 import '../services/audius_music_service.dart';
 import '../services/itunes_music_service.dart';
 import '../services/songss_audio_handler.dart';
+import '../services/youtube_link_importer.dart';
 import '../services/youtube_music_service.dart';
 
-/// Central reactive controller for Song.ss playback, 1950–2026 verified YouTube
-/// catalog, live full-length **Audius** open MP3 streaming (with true Android
-/// screen-lock & notification controls via `audio_service`), optional official
-/// YouTube Data API v3 sync, and cross-platform Spotify/JioSaavn/Gaana search.
+/// Central reactive controller for Song.ss (Android-first):
+/// - Play ANY song on YouTube / YouTube Music via zero-key link import or optional API key
+/// - Live full-length **Audius** open MP3 streaming with **Android screen-lock playback**
+/// - Direct in-app **GitHub repo Update checker** (`version.json` → APK)
 class PlayerController extends ChangeNotifier {
   PlayerController({
     YouTubeMusicService? youtubeService,
     AudiusMusicService? audiusService,
     ItunesMusicService? itunesService,
     AudioPlaybackService? audioService,
+    YouTubeLinkImporter? linkImporter,
+    AppUpdateService? updateService,
     this.audioHandler,
     this.resolveStreamsOnline = true,
   })  : youtubeService = youtubeService ?? YouTubeMusicService(),
         audiusService = audiusService ?? AudiusMusicService(),
         itunesService = itunesService ?? ItunesMusicService(),
         audioService = audioService ?? AudioPlaybackService(),
+        linkImporter = linkImporter ?? YouTubeLinkImporter(),
+        updateService = updateService ?? AppUpdateService(),
         _playlists = createSeedPlaylists(),
         _queue = kSeedTracks.map((t) => t.id).toList() {
     this.audioService.onPositionChanged = (pos) {
@@ -62,16 +69,25 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  static const String _prefYtApiKey = 'songss_youtube_api_key';
+
   final YouTubeMusicService youtubeService;
   final AudiusMusicService audiusService;
   final ItunesMusicService itunesService;
   final AudioPlaybackService audioService;
+  final YouTubeLinkImporter linkImporter;
+  final AppUpdateService updateService;
   final SongSsAudioHandler? audioHandler;
   final bool resolveStreamsOnline;
   final Random _random = Random();
   Timer? _playbackTimer;
   double volume = 0.85;
   int _playbackRequestId = 0;
+
+  // In-app GitHub repo update state
+  bool isCheckingUpdate = false;
+  AppUpdateInfo? latestUpdateInfo;
+  String? lastUpdateError;
 
   // Per-track dynamic preview & artwork cache
   final Map<String, String> _previewUrlCache = {};
@@ -82,6 +98,7 @@ class PlayerController extends ChangeNotifier {
   bool isPlayingDirectFullAudio = false;
   bool isLoadingLiveCatalog = false;
   bool isSearchingOnline = false;
+  bool isImportingLink = false;
   String? onlineSearchError;
   List<Track> onlineSearchResults = [];
   double externalDurationSeconds = 0;
@@ -289,27 +306,87 @@ class PlayerController extends ChangeNotifier {
   }
 
   void setYouTubeApiKey(String key) {
-    youtubeService.apiKey = key.trim();
+    final trimmed = key.trim();
+    youtubeService.apiKey = trimmed;
     lastSyncError = null;
+    unawaited(_persistYouTubeApiKey(trimmed));
     notifyListeners();
   }
 
-  /// Automatically pulls 60+ trending & regional full-length **Audius** songs
-  /// on startup so Song.ss opens with 100+ full-length playable tracks!
+  Future<void> _persistYouTubeApiKey(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (key.isEmpty) {
+        await prefs.remove(_prefYtApiKey);
+      } else {
+        await prefs.setString(_prefYtApiKey, key);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadSavedPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedKey = prefs.getString(_prefYtApiKey);
+      if (savedKey != null && savedKey.isNotEmpty) {
+        youtubeService.apiKey = savedKey;
+      }
+    } catch (_) {}
+  }
+
+  /// Checks GitHub Pages (`version.json`) for a newer Song.ss Android APK release.
+  Future<AppUpdateInfo?> checkForAppUpdate() async {
+    isCheckingUpdate = true;
+    lastUpdateError = null;
+    notifyListeners();
+    try {
+      final info = await updateService.checkForUpdates();
+      latestUpdateInfo = info;
+      return info;
+    } catch (e) {
+      lastUpdateError = e
+          .toString()
+          .replaceFirst('Bad state: ', '')
+          .replaceFirst('Exception: ', '');
+      return null;
+    } finally {
+      isCheckingUpdate = false;
+      notifyListeners();
+    }
+  }
+
+  /// Imports and plays ANY song from a pasted YouTube / YouTube Music link (zero API key!).
+  Future<Track> importYouTubeLink(String rawUrl) async {
+    isImportingLink = true;
+    notifyListeners();
+    try {
+      final track = await linkImporter.importFromUrl(rawUrl);
+      _mergeSyncedTracks([track]);
+      playTrack(track.id);
+      return track;
+    } finally {
+      isImportingLink = false;
+      notifyListeners();
+    }
+  }
+
+  /// Loads saved YouTube API key + pulls 60+ trending & regional full-length
+  /// **Audius** songs on startup so Song.ss opens with 100+ full-length tracks!
   Future<void> bootstrapLiveCatalog() async {
     if (!resolveStreamsOnline || isLoadingLiveCatalog) return;
     isLoadingLiveCatalog = true;
     notifyListeners();
     try {
+      await _loadSavedPreferences();
       final songs = await audiusService.fetchRegionalShowcase();
       if (songs.isNotEmpty) {
         _mergeSyncedTracks(songs);
         lastSyncedAt = DateTime.now();
         lastSyncSource = 'Audius Full-Length + YouTube';
-        lastSyncQuery = 'Trending · Hindi · Haryanvi · Bhojpuri · Punjabi';
+        lastSyncQuery = 'Trending & Global';
       }
     } catch (_) {
-      // Silently keep curated 44-track YouTube catalog if offline.
+      // Silently keep curated official YouTube catalog if offline.
     } finally {
       isLoadingLiveCatalog = false;
       notifyListeners();
@@ -1083,6 +1160,8 @@ class PlayerController extends ChangeNotifier {
     _stopTimer();
     unawaited(audioService.dispose());
     audiusService.dispose();
+    linkImporter.dispose();
+    updateService.dispose();
     itunesService.dispose();
     youtubeService.dispose();
     super.dispose();

@@ -36,6 +36,114 @@ Future<void> launchYouTubeLink(
   }
 }
 
+/// Zero-key modal: paste ANY YouTube or YouTube Music link (or 11-char ID)
+/// to fetch metadata via oEmbed and play the complete song inside Song.ss.
+Future<void> showPasteYouTubeLinkSheet(
+  BuildContext context,
+  PlayerController controller,
+) {
+  final textCtrl = TextEditingController();
+  String? errorText;
+  return showModalBottomSheet(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+      child: StatefulBuilder(
+        builder: (sCtx, setState) {
+          final cs = Theme.of(sCtx).colorScheme;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.link_rounded, color: Color(0xFF1ED760)),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Play Any YouTube / YT Music Song',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Copy any song link from YouTube or YouTube Music and paste '
+                    'it below — no API key needed. Works for every language worldwide!',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: cs.onSurface.withValues(alpha: 0.68),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: textCtrl,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: 'YouTube or YT Music URL / Video ID',
+                      hintText: 'https://music.youtube.com/watch?v=...',
+                      errorText: errorText,
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        tooltip: 'Paste from clipboard',
+                        icon: const Icon(Icons.content_paste_rounded),
+                        onPressed: () async {
+                          final clip = await Clipboard.getData('text/plain');
+                          if (clip?.text != null && clip!.text!.isNotEmpty) {
+                            textCtrl.text = clip.text!;
+                            setState(() => errorText = null);
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: controller.isImportingLink
+                          ? null
+                          : () async {
+                              setState(() => errorText = null);
+                              try {
+                                final track = await controller
+                                    .importYouTubeLink(textCtrl.text);
+                                if (ctx.mounted) {
+                                  Navigator.pop(ctx);
+                                  controller.openNowPlaying();
+                                  _toast(context, 'Playing: ${track.title}');
+                                }
+                              } catch (e) {
+                                setState(() {
+                                  errorText = e
+                                      .toString()
+                                      .replaceFirst('Exception: ', '');
+                                });
+                              }
+                            },
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('Import & Play Full Song'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  ).whenComplete(textCtrl.dispose);
+}
+
 Future<void> showTrackOptionsSheet(
   BuildContext context,
   PlayerController controller,

@@ -7,6 +7,10 @@ import '../widgets/track_artwork.dart';
 import '../widgets/track_tile.dart';
 import 'radio_screen.dart';
 
+/// Clean, airy, Android-first Home screen for Song.ss v2.2.
+/// Replaces stacked filter rows with a single slim bar + Filter sheet,
+/// a prominent labeled Sync pill right in the header, a 2×2 Quick Grid,
+/// a Play Any YouTube Link shortcut, and crisp carousels.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -24,30 +28,134 @@ class HomeScreen extends StatelessWidget {
     return 'Good evening';
   }
 
+  void _showFilterSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => ListenableBuilder(
+        listenable: controller,
+        builder: (_, _) {
+          final cs = Theme.of(ctx).colorScheme;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Filter Music',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          controller.setLanguage('All');
+                          controller.setDecade('All Eras');
+                        },
+                        child: const Text('Reset'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'LANGUAGE / REGION',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: cs.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: kLanguages.map((lang) {
+                      final active = controller.selectedLanguage == lang;
+                      return ChoiceChip(
+                        label: Text(lang),
+                        selected: active,
+                        showCheckmark: false,
+                        onSelected: (_) => controller.setLanguage(lang),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'ERA / DECADE',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: cs.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: kDecades.map((era) {
+                      final active = controller.selectedDecade == era;
+                      return ChoiceChip(
+                        label: Text(era),
+                        selected: active,
+                        showCheckmark: false,
+                        onSelected: (_) => controller.setDecade(era),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Apply'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final catalog = controller.filteredCatalog;
-    final quickPicks = catalog.take(6).toList();
+    final quickPicks = catalog.take(4).toList();
     final charts = [...catalog]
       ..sort((a, b) => a.trendRank.compareTo(b.trendRank));
+    final lockScreenTracks =
+        controller.allTracks.where((t) => t.supportsLockScreen).toList();
     final heroTrack = controller.currentTrack;
+    final hasCustomFilter = controller.selectedLanguage != 'All' ||
+        controller.selectedDecade != 'All Eras';
 
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomCenter,
-          stops: const [0.0, 0.28, 0.5],
+          stops: const [0.0, 0.24, 0.45],
           colors: [
             isDark
                 ? Color.alphaBlend(
-                    heroTrack.accentColor.withValues(alpha: 0.34),
-                    const Color(0xFF0A0A0A),
+                    heroTrack.accentColor.withValues(alpha: 0.30),
+                    const Color(0xFF090B0E),
                   )
                 : Color.alphaBlend(
-                    heroTrack.accentColor.withValues(alpha: 0.14),
+                    heroTrack.accentColor.withValues(alpha: 0.12),
                     cs.surface,
                   ),
             Theme.of(context).scaffoldBackgroundColor,
@@ -56,21 +164,21 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
         children: [
-          // Brand Header
+          // Clean Brand Header with prominent Sync pill
           Row(
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(10),
                 child: Image.asset(
                   'assets/images/app_icon.png',
-                  width: 36,
-                  height: 36,
+                  width: 38,
+                  height: 38,
                   fit: BoxFit.cover,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,28 +195,45 @@ class HomeScreen extends StatelessWidget {
                     ),
                     Text(
                       controller.isLoadingLiveCatalog
-                          ? 'Song.ss · Syncing live full-length tracks…'
-                          : 'Song.ss · ${controller.allTracks.length} Full Songs (1950–2026)',
+                          ? 'Syncing full-length tracks…'
+                          : '${controller.allTracks.length} songs ready',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11.5,
-                        color: cs.onSurface.withValues(alpha: 0.65),
+                        fontSize: 12,
+                        color: cs.onSurface.withValues(alpha: 0.62),
                       ),
                     ),
                   ],
                 ),
               ),
-              IconButton(
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: cs.primary,
+                  foregroundColor: cs.onPrimary,
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                ),
                 onPressed: () => showYouTubeSyncSheet(context, controller),
-                icon: const Icon(Icons.sync_rounded, size: 22),
-                tooltip: 'Sync YouTube & YT Music',
+                icon: controller.isSyncingYouTube
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.black,
+                        ),
+                      )
+                    : const Icon(Icons.sync_rounded, size: 17),
+                label: const Text(
+                  'Sync',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                ),
               ),
-              IconButton(
-                onPressed: () => showSongIdSheet(context, controller),
-                icon: const Icon(Icons.mic_rounded, size: 22),
-                tooltip: 'Song.ss Sound ID',
-              ),
+              const SizedBox(width: 4),
               IconButton(
                 onPressed: () => showNotificationsSheet(context, controller),
                 icon: const Icon(Icons.notifications_outlined, size: 22),
@@ -116,65 +241,42 @@ class HomeScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          // Spotify-style top pill switcher
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: ['All', 'Music', 'Podcasts', 'Radio'].map((f) {
-                final active = controller.homeFilter == f;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(f),
-                    selected: active,
-                    showCheckmark: false,
-                    onSelected: (_) => controller.setHomeFilter(f),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          // Language pills
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: kLanguages.map((lang) {
-                final active = controller.selectedLanguage == lang;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: _SlimPill(
-                    label: lang,
-                    selected: active,
-                    onTap: () => controller.setLanguage(lang),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 6),
-
-          // Decade / Era pills (1950s → 2020s)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: kDecades.map((era) {
-                final active = controller.selectedDecade == era;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: _SlimPill(
-                    label: era,
-                    selected: active,
-                    onTap: () => controller.setDecade(era),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
           const SizedBox(height: 16),
+
+          // Single clean filter row (no clutter!)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ...['All', 'Music', 'Podcasts', 'Radio'].map((f) {
+                  final active = controller.homeFilter == f;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(f),
+                      selected: active,
+                      showCheckmark: false,
+                      onSelected: (_) => controller.setHomeFilter(f),
+                    ),
+                  );
+                }),
+                ActionChip(
+                  avatar: Icon(
+                    Icons.tune_rounded,
+                    size: 16,
+                    color: hasCustomFilter ? cs.primary : cs.onSurface,
+                  ),
+                  label: Text(
+                    hasCustomFilter
+                        ? '${controller.selectedLanguage} · ${controller.selectedDecade}'
+                        : 'Filter',
+                  ),
+                  onPressed: () => _showFilterSheet(context),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
 
           if (controller.homeFilter == 'Podcasts')
             PodcastListSection(
@@ -184,39 +286,27 @@ class HomeScreen extends StatelessWidget {
           else if (controller.homeFilter == 'Radio')
             RadioStationGrid(controller: controller)
           else ...[
-            // Quick 2-column Jump Back In Grid
+            // Clean 2×2 Quick Picks Grid
             if (quickPicks.isEmpty)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
                     children: [
-                      const Icon(
-                        Icons.play_circle_filled_rounded,
-                        size: 38,
-                        color: Color(0xFF1DB954),
-                      ),
+                      Icon(Icons.music_off_rounded,
+                          size: 36, color: cs.primary),
                       const SizedBox(height: 8),
                       Text(
-                        'No local songs for ${controller.selectedLanguage} · ${controller.selectedDecade}',
+                        'No local matches for ${controller.selectedLanguage} · ${controller.selectedDecade}',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Sync live official releases from YouTube & YT Music.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurface.withValues(alpha: 0.7),
-                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 12),
                       FilledButton.icon(
                         onPressed: () =>
                             showYouTubeSyncSheet(context, controller),
                         icon: const Icon(Icons.sync_rounded),
-                        label: const Text('Sync Live Songs'),
+                        label: const Text('Sync from YouTube / Audius'),
                       ),
                     ],
                   ),
@@ -229,9 +319,9 @@ class HomeScreen extends StatelessWidget {
                 itemCount: quickPicks.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  mainAxisExtent: 56,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  mainAxisExtent: 60,
                 ),
                 itemBuilder: (_, idx) {
                   final t = quickPicks[idx];
@@ -239,9 +329,9 @@ class HomeScreen extends StatelessWidget {
                       controller.currentTrackId == t.id && controller.isPlaying;
                   return Material(
                     color: isDark
-                        ? const Color(0xFF232323)
+                        ? const Color(0xFF171C24)
                         : cs.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(12),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () => controller.playTrack(t.id),
@@ -250,11 +340,11 @@ class HomeScreen extends StatelessWidget {
                           TrackArtwork(
                             track: t,
                             controller: controller,
-                            width: 56,
-                            height: 56,
+                            width: 60,
+                            height: 60,
                             borderRadius: 0,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               t.title,
@@ -270,7 +360,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                           if (current)
                             Padding(
-                              padding: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.only(right: 8),
                               child: Icon(
                                 Icons.equalizer_rounded,
                                 size: 16,
@@ -285,135 +375,99 @@ class HomeScreen extends StatelessWidget {
               ),
             const SizedBox(height: 20),
 
-            // Featured Daily Mix Hero Card
-            if (catalog.isNotEmpty)
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: LinearGradient(
-                    colors: [
-                      isDark
-                          ? Color.alphaBlend(
-                              catalog.first.accentColor.withValues(alpha: 0.45),
-                              const Color(0xFF1A1A1A),
-                            )
-                          : Color.alphaBlend(
-                              catalog.first.accentColor.withValues(alpha: 0.16),
-                              Colors.white,
-                            ),
-                      isDark ? const Color(0xFF181818) : Colors.white,
-                    ],
-                  ),
-                ),
-                padding: const EdgeInsets.all(14),
-                child: Row(
+            // Play ANY song from YouTube / YT Music — clean shortcut card
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TrackArtwork(
-                      track: catalog.first,
-                      controller: controller,
-                      width: 90,
-                      height: 90,
-                      borderRadius: 10,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'DAILY MIX · ${controller.selectedLanguage.toUpperCase()}',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                              color: cs.primary,
-                            ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: cs.primary.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            catalog.first.album,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
-                            ),
+                          child: Icon(
+                            Icons.play_circle_filled_rounded,
+                            color: cs.primary,
+                            size: 22,
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Complete full-length official tracks · Zero 30s cutoff.',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: cs.onSurface.withValues(alpha: 0.7),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: cs.primary,
-                                  foregroundColor: Colors.black,
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 8,
-                                  ),
-                                ),
-                                onPressed: () {
-                                  controller.playTrack(catalog.first.id);
-                                  onOpenNowPlaying();
-                                },
-                                icon: const Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 18,
-                                ),
-                                label: const Text(
-                                  'Play',
-                                  style: TextStyle(fontWeight: FontWeight.w800),
+                              const Text(
+                                'Play Any Song on YouTube',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 8,
-                                  ),
+                              Text(
+                                'Paste any YouTube / YT Music link or sync live',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: cs.onSurface.withValues(alpha: 0.65),
                                 ),
-                                onPressed: () {
-                                  controller.toggleShuffle();
-                                  controller.nextTrack();
-                                  onOpenNowPlaying();
-                                },
-                                child: const Text('Shuffle'),
                               ),
                             ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                          ),
+                          onPressed: () =>
+                              showPasteYouTubeLinkSheet(context, controller),
+                          icon: const Icon(Icons.link_rounded, size: 17),
+                          label: const Text('Paste YT Link'),
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                          ),
+                          onPressed: () => controller.setTab(1),
+                          icon: const Icon(Icons.search_rounded, size: 17),
+                          label: const Text('Search All'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-            const SizedBox(height: 22),
+            ),
+            const SizedBox(height: 24),
 
-            // Live Lock-Screen Ready Open MP3s (Audius)
-            if (controller.allTracks.any((t) => t.supportsLockScreen)) ...[
+            // Screen-Lock Ready (Full MP3) Carousel
+            if (lockScreenTracks.isNotEmpty) ...[
               Row(
                 children: [
-                  Icon(Icons.lock_open_rounded, size: 18, color: cs.primary),
+                  Icon(Icons.lock_open_rounded, size: 17, color: cs.primary),
                   const SizedBox(width: 6),
                   const Expanded(
                     child: Text(
-                      'Screen-Lock Ready (Full MP3)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      'Screen-Lock Ready',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -422,34 +476,28 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${controller.allTracks.where((t) => t.supportsLockScreen).length} live',
+                    '${lockScreenTracks.length} live',
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: cs.primary,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               SizedBox(
-                height: 182,
+                height: 178,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: controller.allTracks
-                      .where((t) => t.supportsLockScreen)
-                      .take(15)
-                      .length,
+                  itemCount: lockScreenTracks.take(15).length,
                   separatorBuilder: (_, _) => const SizedBox(width: 12),
                   itemBuilder: (_, idx) {
-                    final lt = controller.allTracks
-                        .where((t) => t.supportsLockScreen)
-                        .take(15)
-                        .elementAt(idx);
+                    final lt = lockScreenTracks[idx];
                     return SizedBox(
                       width: 132,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         onTap: () => controller.playTrack(lt.id),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -461,14 +509,14 @@ class HomeScreen extends StatelessWidget {
                                   controller: controller,
                                   width: 132,
                                   height: 132,
-                                  borderRadius: 10,
+                                  borderRadius: 12,
                                 ),
                                 Positioned(
-                                  left: 6,
-                                  top: 6,
+                                  left: 7,
+                                  top: 7,
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
+                                      horizontal: 7,
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
@@ -500,12 +548,12 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${lt.artist} · ${lt.language}',
+                              lt.artist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
-                                color: cs.onSurface.withValues(alpha: 0.65),
+                                color: cs.onSurface.withValues(alpha: 0.62),
                               ),
                             ),
                           ],
@@ -515,19 +563,17 @@ class HomeScreen extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
             ],
 
-            // Made For You Carousel
+            // Made For You
             Row(
               children: [
                 const Expanded(
                   child: Text(
                     'Made For You',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 19,
+                      fontSize: 18,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.3,
                     ),
@@ -541,7 +587,7 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             SizedBox(
-              height: 196,
+              height: 192,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: controller.playlists.length,
@@ -550,9 +596,9 @@ class HomeScreen extends StatelessWidget {
                   final pl = controller.playlists[idx];
                   final firstTrack = controller.trackById(pl.trackIds.first);
                   return SizedBox(
-                    width: 144,
+                    width: 142,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       onTap: () {
                         controller.playPlaylist(pl.id);
                         onOpenNowPlaying();
@@ -565,20 +611,20 @@ class HomeScreen extends StatelessWidget {
                               TrackArtwork(
                                 track: firstTrack,
                                 controller: controller,
-                                width: 144,
-                                height: 144,
-                                borderRadius: 10,
+                                width: 142,
+                                height: 142,
+                                borderRadius: 12,
                               ),
                               Positioned(
                                 right: 8,
                                 bottom: 8,
                                 child: CircleAvatar(
-                                  radius: 19,
+                                  radius: 18,
                                   backgroundColor: cs.primary,
-                                  foregroundColor: Colors.black,
+                                  foregroundColor: cs.onPrimary,
                                   child: const Icon(
                                     Icons.play_arrow_rounded,
-                                    size: 24,
+                                    size: 22,
                                   ),
                                 ),
                               ),
@@ -595,12 +641,12 @@ class HomeScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${pl.trackIds.length} full songs · ${pl.mood}',
+                            '${pl.trackIds.length} songs · ${pl.mood}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: cs.onSurface.withValues(alpha: 0.65),
+                              color: cs.onSurface.withValues(alpha: 0.62),
                             ),
                           ),
                         ],
@@ -610,169 +656,40 @@ class HomeScreen extends StatelessWidget {
                 },
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 24),
 
-            // Song.ss Hot Charts
+            // Trending Now (clean 6-track list)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
                   'Song.ss Hot Charts',
                   style: TextStyle(
-                    fontSize: 19,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,
                   ),
                 ),
                 Text(
-                  'Top ${charts.take(8).length} · Full audio',
+                  'Top 6',
                   style: TextStyle(
                     fontSize: 12,
                     color: cs.primary,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            ...charts.take(8).toList().asMap().entries.map(
+            const SizedBox(height: 8),
+            ...charts.take(6).toList().asMap().entries.map(
                   (entry) => TrackTile(
                     track: entry.value,
                     controller: controller,
                     rank: entry.key + 1,
                   ),
                 ),
-            const SizedBox(height: 22),
-
-            // Artists You'll Love
-            const Text(
-              "Artists You'll Love",
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 150,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: kSeedArtists.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 14),
-                itemBuilder: (_, idx) {
-                  final a = kSeedArtists[idx];
-                  final following = controller.followedArtistIds.contains(a.id);
-                  return SizedBox(
-                    width: 96,
-                    child: Column(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(2.5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: following ? cs.primary : Colors.white24,
-                              width: 2,
-                            ),
-                          ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              a.coverAsset,
-                              width: 72,
-                              height: 72,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          a.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        SizedBox(
-                          height: 26,
-                          child: following
-                              ? FilledButton.tonal(
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                  ),
-                                  onPressed: () =>
-                                      controller.toggleFollowArtist(a.id),
-                                  child: const Text(
-                                    'Following',
-                                    style: TextStyle(fontSize: 11),
-                                  ),
-                                )
-                              : OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                  ),
-                                  onPressed: () =>
-                                      controller.toggleFollowArtist(a.id),
-                                  child: const Text(
-                                    'Follow',
-                                    style: TextStyle(fontSize: 11),
-                                  ),
-                                ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _SlimPill extends StatelessWidget {
-  const _SlimPill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: selected
-          ? cs.primary
-          : (isDark ? const Color(0xFF232323) : const Color(0xFFE5EAE7)),
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-              color: selected ? Colors.black : cs.onSurface,
-            ),
-          ),
-        ),
       ),
     );
   }
