@@ -2,13 +2,10 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Real cross-platform audio engine for Song.ss powered by `audioplayers`.
+/// Cross-platform audio engine for Song.ss.
 ///
-/// Key fixes for reliable per-song switching on Android/iOS/Web:
-/// - Uses a monotonic [_playToken] so rapid taps cancel stale async loads.
-/// - Always calls `stop()` then `play(source)` directly (never stale `setSource` + `resume`).
-/// - Supports streaming real studio preview URLs (`UrlSource`) with automatic
-///   offline fallback to bundled multi-instrument WAV previews (`AssetSource`).
+/// Remote iTunes URLs are short preview clips. Playback is set to stop at the
+/// end of the source rather than looping a 30-second excerpt indefinitely.
 class AudioPlaybackService {
   AudioPlaybackService({bool enableAudio = true}) : _enabled = enableAudio;
 
@@ -17,7 +14,6 @@ class AudioPlaybackService {
   AudioPlayer? _fxPlayer;
   int _playToken = 0;
 
-  /// Active source currently playing (for diagnostics & tests).
   String? activeSourceKey;
 
   bool _ensurePlayers() {
@@ -32,8 +28,6 @@ class AudioPlaybackService {
     }
   }
 
-  /// Plays a remote studio audio stream [url] (or falls back to [fallbackAsset]
-  /// if [url] is null or fails to stream offline).
   Future<void> playTrackSource({
     String? url,
     required String fallbackAsset,
@@ -45,21 +39,23 @@ class AudioPlaybackService {
       activeSourceKey = url ?? fallbackAsset;
       return;
     }
-    final p = _player!;
 
+    final player = _player!;
     try {
-      await p.stop();
+      await player.stop();
       if (token != _playToken) return;
-      await p.setReleaseMode(ReleaseMode.loop);
-      await p.setVolume(volume.clamp(0.0, 1.0));
+
+      // Do not loop iTunes previews or local demo assets.
+      await player.setReleaseMode(ReleaseMode.stop);
+      await player.setVolume(volume.clamp(0.0, 1.0));
 
       if (url != null && url.isNotEmpty) {
         try {
           activeSourceKey = url;
-          await p.play(UrlSource(url));
+          await player.play(UrlSource(url));
           if (token != _playToken) return;
           if (speed != 1.0) {
-            await p.setPlaybackRate(speed.clamp(0.5, 2.0));
+            await player.setPlaybackRate(speed.clamp(0.5, 2.0));
           }
           return;
         } on MissingPluginException {
@@ -71,10 +67,10 @@ class AudioPlaybackService {
       }
 
       activeSourceKey = fallbackAsset;
-      await p.play(AssetSource(fallbackAsset));
+      await player.play(AssetSource(fallbackAsset));
       if (token != _playToken) return;
       if (speed != 1.0) {
-        await p.setPlaybackRate(speed.clamp(0.5, 2.0));
+        await player.setPlaybackRate(speed.clamp(0.5, 2.0));
       }
     } on MissingPluginException {
       // Safe no-op during headless widget/unit tests.
@@ -95,7 +91,7 @@ class AudioPlaybackService {
   }
 
   Future<void> pause() async {
-    _playToken++; // Cancel any in-flight stream load.
+    _playToken++;
     if (!_ensurePlayers()) return;
     try {
       await _player!.pause();
@@ -107,7 +103,7 @@ class AudioPlaybackService {
   }
 
   Future<void> stop() async {
-    _playToken++; // Cancel any in-flight stream load.
+    _playToken++;
     activeSourceKey = null;
     if (!_ensurePlayers()) return;
     try {

@@ -5,20 +5,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/music_models.dart';
 
-/// Public, zero-API-key music catalog & studio audio preview resolver backed by
-/// Apple's official iTunes Search API (`https://itunes.apple.com/search`).
+/// Apple iTunes Search API catalog and short-preview resolver.
 ///
-/// Gives Song.ss real, unique studio AAC/M4A previews and high-resolution
-/// album artwork for Hindi, Haryanvi, and Bhojpuri songs from 1950 to 2026+
-/// without requiring any API key.
+/// Important: Apple's previewUrl is an excerpt (normally about 30 seconds),
+/// not a full-length song. Full-length playback must use a licensed provider
+/// or an official YouTube IFrame video when a youtubeVideoId is available.
 class ItunesMusicService {
   ItunesMusicService({http.Client? client})
       : _client = client ?? http.Client();
 
   static const String _baseUrl = 'https://itunes.apple.com/search';
+  static const int _previewDurationSeconds = 30;
+
   final http.Client _client;
 
-  /// Searches official songs in the India storefront with no API key required.
   Future<List<Track>> searchSongs({
     required String language,
     required String decade,
@@ -27,19 +27,12 @@ class ItunesMusicService {
   }) async {
     final parts = <String>[];
     if (keyword.trim().isNotEmpty) parts.add(keyword.trim());
-    if (language != 'All') {
-      parts.add(language);
-    } else {
-      parts.add('Hindi');
-    }
-    if (decade != 'All Eras') {
-      parts.add(decade);
-    }
+    parts.add(language == 'All' ? 'Hindi' : language);
+    if (decade != 'All Eras') parts.add(decade);
     parts.add('songs');
-    final term = parts.join(' ');
 
     final uri = Uri.parse(_baseUrl).replace(queryParameters: {
-      'term': term,
+      'term': parts.join(' '),
       'country': 'IN',
       'media': 'music',
       'entity': 'song',
@@ -50,6 +43,7 @@ class ItunesMusicService {
     if (response.statusCode != 200) {
       throw Exception('Music catalog returned HTTP ${response.statusCode}.');
     }
+
     final json = jsonDecode(response.body) as Map<String, dynamic>;
     return parseSearchResponse(
       json,
@@ -57,7 +51,7 @@ class ItunesMusicService {
     );
   }
 
-  /// Resolves the best matching real studio preview URL + 600px artwork for a curated [track].
+  /// Resolves Apple's short preview URL and artwork for a catalog track.
   Future<({String? previewUrl, String? artworkUrl})?> findPreviewForTrack(
     Track track,
   ) async {
@@ -65,28 +59,26 @@ class ItunesMusicService {
       final cleanArtist = track.artist
           .replaceAll(RegExp(r'\(.*?\)|/.*|Tradition|Revival|Archives'), '')
           .trim();
-      final term = '${track.title} $cleanArtist'.trim();
       final uri = Uri.parse(_baseUrl).replace(queryParameters: {
-        'term': term,
+        'term': '${track.title} $cleanArtist'.trim(),
         'country': 'IN',
         'media': 'music',
         'entity': 'song',
         'limit': '3',
       });
-      final response =
-          await _client.get(uri).timeout(const Duration(seconds: 6));
+
+      final response = await _client.get(uri).timeout(const Duration(seconds: 6));
       if (response.statusCode != 200) return null;
+
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       final results = (json['results'] as List<dynamic>?) ?? const [];
-      if (results.isEmpty) return null;
-
       for (final raw in results) {
         final item = raw as Map<String, dynamic>;
         final preview = item['previewUrl'] as String?;
-        final art = (item['artworkUrl100'] as String?)
+        final artwork = (item['artworkUrl100'] as String?)
             ?.replaceAll('100x100bb', '600x600bb');
         if (preview != null && preview.isNotEmpty) {
-          return (previewUrl: preview, artworkUrl: art);
+          return (previewUrl: preview, artworkUrl: artwork);
         }
       }
       return null;
@@ -95,7 +87,8 @@ class ItunesMusicService {
     }
   }
 
-  /// Parses an official iTunes Search API JSON response into playable [Track] items.
+  /// Parses catalog results. The duration is deliberately set to the preview
+  /// length so the app never displays a full-track duration for a 30s excerpt.
   static List<Track> parseSearchResponse(
     Map<String, dynamic> json, {
     required String fallbackLanguage,
@@ -118,13 +111,11 @@ class ItunesMusicService {
       final year = releaseDate != null
           ? (DateTime.tryParse(releaseDate)?.year ?? DateTime.now().year)
           : DateTime.now().year;
-      final millis = (item['trackTimeMillis'] as num?)?.toInt() ?? 210000;
-      final durSec = (millis / 1000).round().clamp(30, 900);
       final artwork = (item['artworkUrl100'] as String?)
           ?.replaceAll('100x100bb', '600x600bb');
       final explicit = item['trackExplicitness'] == 'explicit';
-
       final lang = _detectLanguage('$title $album $genre', fallbackLanguage);
+
       tracks.add(
         Track(
           id: 'it_$trackId',
@@ -133,15 +124,15 @@ class ItunesMusicService {
           album: album,
           language: lang,
           genre: genre,
-          mood: 'Live Sync',
-          durationSeconds: durSec,
+          mood: 'Preview',
+          durationSeconds: _previewDurationSeconds,
           year: year,
           coverAsset: _fallbackCover(lang),
           accentColor: _accentForLanguage(lang),
           bpm: 100,
-          playsLabel: 'Studio Preview',
+          playsLabel: '30-sec Preview',
           trendRank: 40 + i,
-          qualityLabel: 'AAC Studio',
+          qualityLabel: 'AAC Preview',
           sizeMb: 0,
           explicit: explicit,
           thumbnailUrl: artwork,
@@ -150,13 +141,13 @@ class ItunesMusicService {
           lyrics: [
             LyricLine(
               timestampSeconds: 0,
-              text: 'Streaming official studio preview of "$title"',
+              text: 'Playing an official 30-second studio preview',
               translation: '$artist · $album ($year)',
             ),
             const LyricLine(
               timestampSeconds: 15,
-              text: 'Tap YT below to play the full official song',
-              translation: 'Synced live via Song.ss',
+              text: 'Use an official full-song source for complete playback',
+              translation: 'Apple preview clips are not full tracks',
             ),
           ],
         ),
