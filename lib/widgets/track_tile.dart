@@ -170,10 +170,10 @@ class TrackTile extends StatelessWidget {
                               color: Colors.amber.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text(
-                              '30S',
-                              style: TextStyle(
-                                fontSize: 9,
+                            child: Text(
+                              track.sourceBadgeLabel,
+                              style: const TextStyle(
+                                fontSize: 8.5,
                                 fontWeight: FontWeight.w800,
                                 color: Colors.amber,
                               ),

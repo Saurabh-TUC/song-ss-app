@@ -10,6 +10,7 @@ import '../services/app_update_service.dart';
 import '../services/archive_music_service.dart';
 import '../services/audio_playback_service.dart';
 import '../services/audius_music_service.dart';
+import '../services/deezer_music_service.dart';
 import '../services/itunes_music_service.dart';
 import '../services/jamendo_music_service.dart';
 import '../services/songss_audio_handler.dart';
@@ -18,7 +19,8 @@ import '../services/youtube_link_importer.dart';
 import '../services/youtube_music_service.dart';
 
 /// Central reactive controller for Song.ss (Android-first):
-/// - **Audius** (full-length MP3, lock-screen, free, no login)
+/// - **Audius** (global full-length MP3, lock-screen, free, no login)
+/// - **Deezer** (global mainstream catalog + charts + 30s preview, free, no login)
 /// - **Jamendo** (full-length royalty-free MP3, lock-screen, free Client ID)
 /// - **Spotify SDK / Web API** (commercial catalog, Premium for full playback)
 /// - **YouTube & YT Music** (official embeds + Paste YT Link + optional API key)
@@ -28,6 +30,7 @@ class PlayerController extends ChangeNotifier {
   PlayerController({
     YouTubeMusicService? youtubeService,
     AudiusMusicService? audiusService,
+    DeezerMusicService? deezerService,
     JamendoMusicService? jamendoService,
     SpotifyService? spotifyService,
     ArchiveMusicService? archiveService,
@@ -39,6 +42,7 @@ class PlayerController extends ChangeNotifier {
     this.resolveStreamsOnline = true,
   })  : youtubeService = youtubeService ?? YouTubeMusicService(),
         audiusService = audiusService ?? AudiusMusicService(),
+        deezerService = deezerService ?? DeezerMusicService(),
         jamendoService = jamendoService ?? JamendoMusicService(),
         spotifyService = spotifyService ?? SpotifyService(),
         archiveService = archiveService ?? ArchiveMusicService(),
@@ -85,9 +89,11 @@ class PlayerController extends ChangeNotifier {
   static const String _prefJamendoId = 'songss_jamendo_client_id';
   static const String _prefSpotifyId = 'songss_spotify_client_id';
   static const String _prefSpotifyToken = 'songss_spotify_access_token';
+  static const String _prefRecentSearches = 'songss_recent_searches';
 
   final YouTubeMusicService youtubeService;
   final AudiusMusicService audiusService;
+  final DeezerMusicService deezerService;
   final JamendoMusicService jamendoService;
   final SpotifyService spotifyService;
   final ArchiveMusicService archiveService;
@@ -104,6 +110,7 @@ class PlayerController extends ChangeNotifier {
 
   final Set<String> enabledSources = {
     'audius',
+    'deezer',
     'jamendo',
     'spotify',
     'youtube',
@@ -166,6 +173,10 @@ class PlayerController extends ChangeNotifier {
   String selectedLanguage = 'All';
   String selectedDecade = 'All Eras';
   String searchQuery = '';
+  /// `'all'`, `'lock'`, `'youtube'`, `'catalog'`, `'jamendo'`, `'spotify'`, `'archive'`
+  String searchSourceFilter = 'all';
+  /// `'relevance'`, `'newest'`, `'longest'`, `'title'`
+  String searchSortMode = 'relevance';
   final List<String> recentSearches = [
     'Arijit Singh',
     'Haryanvi 2026',
@@ -273,22 +284,100 @@ class PlayerController extends ChangeNotifier {
   List<Track> searchTracks(String rawQuery) {
     final q = rawQuery.trim().toLowerCase();
     if (q.isEmpty) return [];
-    return allTracks.where((t) {
-      if (explicitFilter && t.explicit) return false;
-      final inMeta = t.title.toLowerCase().contains(q) ||
-          t.artist.toLowerCase().contains(q) ||
-          t.album.toLowerCase().contains(q) ||
-          t.language.toLowerCase().contains(q) ||
-          t.genre.toLowerCase().contains(q) ||
-          t.decade.toLowerCase().contains(q) ||
-          '${t.year}'.contains(q);
-      final inLyrics = t.lyrics.any(
-        (l) =>
-            l.text.toLowerCase().contains(q) ||
-            l.translation.toLowerCase().contains(q),
-      );
-      return inMeta || inLyrics;
-    }).toList();
+    final tokens = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+
+    final scored = <({Track track, int score})>[];
+    for (final t in allTracks) {
+      if (explicitFilter && t.explicit) continue;
+      if (!_matchesSearchSource(t)) continue;
+
+      final titleLow = t.title.toLowerCase();
+      final artistLow = t.artist.toLowerCase();
+      final albumLow = t.album.toLowerCase();
+      final langLow = t.language.toLowerCase();
+      final genreLow = t.genre.toLowerCase();
+      final decadeLow = t.decade.toLowerCase();
+      final yearStr = '${t.year}';
+      final sourceLow = t.source.toLowerCase();
+
+      final metaHaystack =
+          '$titleLow $artistLow $albumLow $langLow $genreLow $decadeLow $yearStr $sourceLow';
+      final lyricsHaystack = t.lyrics
+          .map((l) => '${l.text} ${l.translation}'.toLowerCase())
+          .join(' ');
+
+      var allMatch = true;
+      var score = 0;
+      for (final tok in tokens) {
+        if (titleLow == tok) {
+          score += 120;
+        } else if (titleLow.startsWith(tok)) {
+          score += 65;
+        } else if (titleLow.contains(tok)) {
+          score += 40;
+        } else if (artistLow.contains(tok)) {
+          score += 32;
+        } else if (albumLow.contains(tok) ||
+            langLow.contains(tok) ||
+            genreLow.contains(tok) ||
+            decadeLow.contains(tok) ||
+            yearStr.contains(tok) ||
+            sourceLow.contains(tok)) {
+          score += 18;
+        } else if (lyricsHaystack.contains(tok)) {
+          score += 8;
+        } else if (!metaHaystack.contains(tok)) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (!allMatch) continue;
+
+      // Boost full-length & lock-screen playable tracks slightly on ties
+      if (t.supportsLockScreen) score += 6;
+      if (t.youtubeVideoId != null && t.youtubeVideoId!.isNotEmpty) score += 4;
+      scored.add((track: t, score: score));
+    }
+
+    scored.sort((a, b) {
+      switch (searchSortMode) {
+        case 'newest':
+          final y = b.track.year.compareTo(a.track.year);
+          return y != 0 ? y : b.score.compareTo(a.score);
+        case 'longest':
+          final d = b.track.durationSeconds.compareTo(a.track.durationSeconds);
+          return d != 0 ? d : b.score.compareTo(a.score);
+        case 'title':
+          return a.track.title
+              .toLowerCase()
+              .compareTo(b.track.title.toLowerCase());
+        default:
+          final s = b.score.compareTo(a.score);
+          return s != 0 ? s : a.track.trendRank.compareTo(b.track.trendRank);
+      }
+    });
+
+    return scored.map((e) => e.track).toList();
+  }
+
+  bool _matchesSearchSource(Track t) {
+    switch (searchSourceFilter) {
+      case 'lock':
+        return t.supportsLockScreen;
+      case 'youtube':
+        return t.isFromYouTube ||
+            (t.youtubeVideoId != null && t.youtubeVideoId!.isNotEmpty);
+      case 'catalog':
+        return t.isFromDeezer || t.isFromItunes;
+      case 'jamendo':
+        return t.isFromJamendo;
+      case 'spotify':
+        return t.isFromSpotify;
+      case 'archive':
+        return t.isFromArchive;
+      default:
+        return true;
+    }
   }
 
   List<Artist> searchArtists(String rawQuery) {
@@ -388,6 +477,19 @@ class PlayerController extends ChangeNotifier {
       if (spId != null && spId.isNotEmpty) spotifyService.clientId = spId;
       final spTok = prefs.getString(_prefSpotifyToken);
       if (spTok != null && spTok.isNotEmpty) spotifyService.accessToken = spTok;
+      final savedRecents = prefs.getStringList(_prefRecentSearches);
+      if (savedRecents != null) {
+        recentSearches
+          ..clear()
+          ..addAll(savedRecents);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistRecentSearches() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefRecentSearches, recentSearches);
     } catch (_) {}
   }
 
@@ -427,8 +529,9 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Loads saved keys + pulls live full-length tracks across **Audius** (and
-  /// Jamendo when configured) on launch so Song.ss opens rich & ready!
+  /// Loads saved keys/history + pulls **global full-length MP3 tracks** from
+  /// **Audius** (and **Deezer global charts** + **Jamendo** when configured)
+  /// so Song.ss opens rich & ready with 150–250+ songs!
   Future<void> bootstrapLiveCatalog() async {
     if (!resolveStreamsOnline || isLoadingLiveCatalog) return;
     isLoadingLiveCatalog = true;
@@ -439,12 +542,17 @@ class PlayerController extends ChangeNotifier {
       final tasks = <Future<void>>[
         if (enabledSources.contains('audius'))
           audiusService
-              .fetchRegionalShowcase()
+              .fetchGlobalCatalog()
+              .then(songs.addAll)
+              .catchError((_) {}),
+        if (enabledSources.contains('deezer'))
+          deezerService
+              .fetchGlobalCharts(limit: 25)
               .then(songs.addAll)
               .catchError((_) {}),
         if (enabledSources.contains('jamendo') && jamendoService.hasClientId)
           jamendoService
-              .searchTracks(query: '', limit: 15)
+              .searchTracks(query: '', limit: 20)
               .then(songs.addAll)
               .catchError((_) {}),
       ];
@@ -452,8 +560,8 @@ class PlayerController extends ChangeNotifier {
       if (songs.isNotEmpty) {
         _mergeSyncedTracks(songs);
         lastSyncedAt = DateTime.now();
-        lastSyncSource = 'Multi-Source Live Catalog';
-        lastSyncQuery = 'Trending & Global';
+        lastSyncSource = 'Global Live Catalog';
+        lastSyncQuery = 'Trending Worldwide';
       }
     } catch (_) {
       // Silently keep curated official YouTube catalog if offline.
@@ -463,8 +571,9 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Syncs **ALL enabled & connected sources** in parallel:
-  /// Audius · Jamendo · Spotify Web API · YouTube Data API v3 · Internet Archive.
+  /// Syncs **ALL enabled & connected sources globally** in parallel:
+  /// Audius (150+ MP3) · Deezer (Global Charts) · Jamendo · Spotify Web API ·
+  /// YouTube Data API v3 · Internet Archive.
   Future<({int added, List<String> sources})> syncAllSources({
     String keyword = '',
   }) async {
@@ -481,17 +590,36 @@ class PlayerController extends ChangeNotifier {
       if (enabledSources.contains('audius')) {
         futures.add(
           (q.isEmpty
-                  ? audiusService.fetchRegionalShowcase()
+                  ? audiusService.fetchGlobalCatalog()
                   : audiusService.searchTracks(
                       query: q,
                       fallbackLanguage:
                           selectedLanguage == 'All' ? 'Hindi' : selectedLanguage,
-                      limit: 20,
+                      limit: 25,
                     ))
               .then((list) {
             if (list.isNotEmpty) {
               collected.addAll(list);
               sourcesUsed.add('Audius');
+            }
+          }).catchError((_) {}),
+        );
+      }
+
+      if (enabledSources.contains('deezer')) {
+        futures.add(
+          (q.isEmpty
+                  ? deezerService.fetchGlobalCharts(limit: 40)
+                  : deezerService.searchTracks(
+                      query: q,
+                      fallbackLanguage:
+                          selectedLanguage == 'All' ? 'Hindi' : selectedLanguage,
+                      limit: 25,
+                    ))
+              .then((list) {
+            if (list.isNotEmpty) {
+              collected.addAll(list);
+              sourcesUsed.add('Deezer');
             }
           }).catchError((_) {}),
         );
@@ -504,7 +632,7 @@ class PlayerController extends ChangeNotifier {
                 query: q,
                 fallbackLanguage:
                     selectedLanguage == 'All' ? 'English' : selectedLanguage,
-                limit: 15,
+                limit: 20,
               )
               .then((list) {
             if (list.isNotEmpty) {
@@ -567,7 +695,7 @@ class PlayerController extends ChangeNotifier {
       lastSyncedAt = DateTime.now();
       lastSyncSource =
           sourcesUsed.isEmpty ? 'No new tracks' : sourcesUsed.join(' + ');
-      lastSyncQuery = q.isEmpty ? 'All Sources' : q;
+      lastSyncQuery = q.isEmpty ? 'Global All Sources' : q;
       return (added: added, sources: sourcesUsed);
     } finally {
       isSyncingYouTube = false;
@@ -575,8 +703,8 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Searches **all enabled & connected live sources** in parallel and merges
-  /// results right into the app!
+  /// Searches **all enabled & connected live global sources** in parallel and
+  /// merges results right into the app!
   Future<List<Track>> searchOnline(String rawQuery) async {
     final q = rawQuery.trim();
     if (q.isEmpty) {
@@ -585,31 +713,49 @@ class PlayerController extends ChangeNotifier {
       notifyListeners();
       return [];
     }
+    addRecentSearch(q);
     isSearchingOnline = true;
     onlineSearchError = null;
     notifyListeners();
 
     try {
       final combined = <Track>[];
+      final fallbackLang =
+          selectedLanguage == 'All' ? 'Hindi' : selectedLanguage;
+      var deezerHit = false;
+
       final futures = <Future<void>>[
         if (enabledSources.contains('audius'))
           audiusService
               .searchTracks(
                 query: q,
-                fallbackLanguage:
-                    selectedLanguage == 'All' ? 'Hindi' : selectedLanguage,
-                limit: 20,
+                fallbackLanguage: fallbackLang,
+                limit: 25,
               )
               .then(combined.addAll)
               .catchError((_) {}),
+        if (enabledSources.contains('deezer'))
+          deezerService
+              .searchTracks(
+                query: q,
+                fallbackLanguage: fallbackLang,
+                limit: 20,
+              )
+              .then((list) {
+                if (list.isNotEmpty) {
+                  deezerHit = true;
+                  combined.addAll(list);
+                }
+              })
+              .catchError((_) {}),
         if (enabledSources.contains('jamendo') && jamendoService.hasClientId)
           jamendoService
-              .searchTracks(query: q, limit: 12)
+              .searchTracks(query: q, limit: 15)
               .then(combined.addAll)
               .catchError((_) {}),
         if (enabledSources.contains('spotify') && spotifyService.isConnected)
           spotifyService
-              .searchTracks(query: q, limit: 12)
+              .searchTracks(query: q, limit: 15)
               .then(combined.addAll)
               .catchError((_) {}),
         if (enabledSources.contains('youtube') && youtubeService.hasApiKey)
@@ -629,6 +775,20 @@ class PlayerController extends ChangeNotifier {
               .catchError((_) {}),
       ];
       await Future.wait(futures);
+
+      // Fallback to global CORS-friendly iTunes catalog (e.g., web or Deezer unavailable)
+      if (!deezerHit) {
+        try {
+          final itunesList = await itunesService.searchSongs(
+            language: 'All',
+            decade: 'All Eras',
+            keyword: q,
+            limit: 15,
+          );
+          combined.addAll(itunesList);
+        } catch (_) {}
+      }
+
       _mergeSyncedTracks(combined);
       onlineSearchResults = combined;
       return combined;
@@ -772,8 +932,39 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSearchSourceFilter(String filter) {
+    if (searchSourceFilter == filter) return;
+    searchSourceFilter = filter;
+    notifyListeners();
+  }
+
+  void setSearchSortMode(String sortMode) {
+    if (searchSortMode == sortMode) return;
+    searchSortMode = sortMode;
+    notifyListeners();
+  }
+
+  void addRecentSearch(String raw) {
+    final q = raw.trim();
+    if (q.length < 2) return;
+    recentSearches.removeWhere((e) => e.toLowerCase() == q.toLowerCase());
+    recentSearches.insert(0, q);
+    if (recentSearches.length > 12) {
+      recentSearches.removeRange(12, recentSearches.length);
+    }
+    unawaited(_persistRecentSearches());
+    notifyListeners();
+  }
+
+  void removeRecentSearch(String value) {
+    recentSearches.remove(value);
+    unawaited(_persistRecentSearches());
+    notifyListeners();
+  }
+
   void clearRecentSearches() {
     recentSearches.clear();
+    unawaited(_persistRecentSearches());
     notifyListeners();
   }
 
@@ -1354,6 +1545,7 @@ class PlayerController extends ChangeNotifier {
     _stopTimer();
     unawaited(audioService.dispose());
     audiusService.dispose();
+    deezerService.dispose();
     jamendoService.dispose();
     spotifyService.dispose();
     archiveService.dispose();

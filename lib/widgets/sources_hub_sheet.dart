@@ -103,6 +103,8 @@ class _SourcesHubBodyState extends State<_SourcesHubBody> {
       builder: (_, _) {
         final audiusCount =
             ctrl.allTracks.where((t) => t.isFromAudius).length;
+        final deezerCount =
+            ctrl.allTracks.where((t) => t.isFromDeezer).length;
         final jamendoCount =
             ctrl.allTracks.where((t) => t.isFromJamendo).length;
         final archiveCount =
@@ -125,8 +127,9 @@ class _SourcesHubBodyState extends State<_SourcesHubBody> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Sync & stream across Audius, Jamendo, Spotify, YouTube / YT Music, '
-                  'and Internet Archive — all credentials save permanently on Android.',
+                  'Tap Sync All to pull 150+ global full-length MP3 tracks (Audius), '
+                  'Deezer global charts, Archive open audio, plus your Jamendo, '
+                  'Spotify, and YouTube / YT Music keys.',
                   style: TextStyle(
                     fontSize: 12,
                     color: cs.onSurface.withValues(alpha: 0.65),
@@ -188,12 +191,24 @@ class _SourcesHubBodyState extends State<_SourcesHubBody> {
                 // 1. Audius — Full-Length, No Login, Free
                 _SourceCard(
                   title: 'Audius',
-                  subtitle: 'Indie / Electronic / Hip-Hop / Global MP3',
+                  subtitle: 'Global Indie / Pop / Hip-Hop / Regional Full MP3',
                   badge: 'FREE · FULL · LOCK',
                   badgeColor: cs.primary,
                   meta: 'Full-Length: Yes · Login: No · Loaded: $audiusCount',
                   enabled: ctrl.enabledSources.contains('audius'),
                   onToggle: (_) => ctrl.toggleSource('audius'),
+                ),
+                const SizedBox(height: 10),
+
+                // 1b. Deezer — Global Commercial Catalog & Charts, No Login
+                _SourceCard(
+                  title: 'Deezer (Global Charts)',
+                  subtitle: 'Worldwide commercial search, HQ art & 30s previews',
+                  badge: 'FREE · CATALOG · 30S',
+                  badgeColor: const Color(0xFFA855F7),
+                  meta: 'Preview: 30s (Full via YT/Spotify) · Login: No · Loaded: $deezerCount',
+                  enabled: ctrl.enabledSources.contains('deezer'),
+                  onToggle: (_) => ctrl.toggleSource('deezer'),
                 ),
                 const SizedBox(height: 10),
 

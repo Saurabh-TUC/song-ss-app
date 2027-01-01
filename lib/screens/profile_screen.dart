@@ -253,7 +253,7 @@ class ProfileScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '$lockCount Lock-Screen MP3 (Audius/Jamendo/Archive) · '
+                            '$lockCount Lock-Screen MP3 · Deezer Global · '
                             '${controller.spotifyService.isConnected ? "Spotify On" : "Spotify Ready"} · '
                             '${controller.youtubeService.hasApiKey ? "YT Key On" : "YT Link Ready"}',
                             style: TextStyle(

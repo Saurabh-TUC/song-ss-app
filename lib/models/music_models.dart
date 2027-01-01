@@ -76,7 +76,7 @@ class Track {
   /// Optional direct external track URL (e.g. `https://open.spotify.com/track/...`).
   final String? externalUrl;
 
-  /// `'curated'`, `'audius'`, `'jamendo'`, `'archive'`, `'spotify'`, `'youtube'`, or `'itunes'`.
+  /// `'curated'`, `'audius'`, `'jamendo'`, `'archive'`, `'spotify'`, `'youtube'`, `'deezer'`, or `'itunes'`.
   final String source;
 
   /// Optional channel/label name for live-synced songs.
@@ -87,6 +87,8 @@ class Track {
   bool get isFromJamendo => source == 'jamendo';
   bool get isFromSpotify => source == 'spotify';
   bool get isFromArchive => source == 'archive';
+  bool get isFromDeezer => source == 'deezer';
+  bool get isFromItunes => source == 'itunes';
   bool get hasRealStream =>
       isDirectFullStream || (previewUrl != null && previewUrl!.isNotEmpty);
   bool get isDirectFullStream => streamUrl != null && streamUrl!.isNotEmpty;
@@ -103,6 +105,8 @@ class Track {
     if (isFromJamendo) return 'JAMENDO';
     if (isFromArchive) return 'ARCHIVE';
     if (isFromSpotify) return 'SPOTIFY';
+    if (isFromDeezer) return 'DEEZER · 30S';
+    if (isFromItunes) return 'ITUNES · 30S';
     if (isFromYouTube || youtubeVideoId != null) return 'YT';
     return '30S';
   }

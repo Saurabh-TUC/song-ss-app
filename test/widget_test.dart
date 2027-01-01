@@ -5,6 +5,7 @@ import 'package:song_ss/models/music_models.dart';
 import 'package:song_ss/services/app_update_service.dart';
 import 'package:song_ss/services/audio_playback_service.dart';
 import 'package:song_ss/services/audius_music_service.dart';
+import 'package:song_ss/services/deezer_music_service.dart';
 import 'package:song_ss/services/itunes_music_service.dart';
 import 'package:song_ss/services/jamendo_music_service.dart';
 import 'package:song_ss/services/spotify_service.dart';
@@ -435,9 +436,73 @@ void main() {
       controller.toggleSource('jamendo');
       expect(controller.enabledSources.contains('jamendo'), isTrue);
     });
+
+    test('DeezerMusicService parses global commercial tracks & honest 30s badge', () {
+      final tracks = DeezerMusicService.parseTracksResponse(
+        {
+          'data': [
+            {
+              'id': 3191972361,
+              'title': 'Tum Hi Ho',
+              'duration': 261,
+              'explicit_lyrics': false,
+              'preview': 'https://cdnt-preview.dzcdn.net/api/1/1/t/sample.mp3',
+              'link': 'https://www.deezer.com/track/3191972361',
+              'artist': {'name': 'Arijit Singh'},
+              'album': {
+                'title': 'Aashiqui 2',
+                'cover_big': 'https://cdn-images.dzcdn.net/images/cover/500x500.jpg',
+              },
+            },
+          ],
+        },
+        fallbackLanguage: 'English',
+      );
+      expect(tracks.length, 1);
+      final t = tracks.first;
+      expect(t.id, 'dz_3191972361');
+      expect(t.isFromDeezer, isTrue);
+      expect(t.language, 'Hindi');
+      expect(t.sourceBadgeLabel, 'DEEZER · 30S');
+      expect(t.hasRealStream, isTrue);
+      expect(t.supportsLockScreen, isFalse);
+      expect(t.externalUrl, 'https://www.deezer.com/track/3191972361');
+    });
+
+    test('Enhanced search supports multi-word matching, source filters, sorting & history', () {
+      // Multi-word query matches artist + era across metadata
+      final results = controller.searchTracks('Hindi 1951');
+      expect(results, isNotEmpty);
+      expect(results.every((t) => t.language == 'Hindi' && t.year == 1951), isTrue);
+
+      // Source filter excludes non-matching tracks
+      controller.setSearchSourceFilter('jamendo');
+      expect(controller.searchTracks('Hindi'), isEmpty);
+      controller.setSearchSourceFilter('youtube');
+      expect(controller.searchTracks('Hindi'), isNotEmpty);
+      controller.setSearchSourceFilter('all');
+
+      // Sort mode changes order deterministically
+      controller.setSearchSortMode('newest');
+      final newest = controller.searchTracks('Hindi');
+      expect(newest.first.year, greaterThanOrEqualTo(newest.last.year));
+      controller.setSearchSortMode('title');
+      final alpha = controller.searchTracks('Hindi');
+      expect(
+        alpha.first.title.toLowerCase().compareTo(alpha.last.title.toLowerCase()),
+        lessThanOrEqualTo(0),
+      );
+      controller.setSearchSortMode('relevance');
+
+      // Recent search history deduplicates and removes cleanly
+      controller.addRecentSearch('Diljit Dosanjh');
+      expect(controller.recentSearches.first, 'Diljit Dosanjh');
+      controller.removeRecentSearch('Diljit Dosanjh');
+      expect(controller.recentSearches, isNot(contains('Diljit Dosanjh')));
+    });
   });
 
-  testWidgets('Song.ss v2.3 renders clean Home, Sources Hub, Filter sheet, Update button, and all 5 tabs',
+  testWidgets('Song.ss v2.4 renders clean Home, Sources Hub with Deezer, enhanced Search, Update button, and all 5 tabs',
       (tester) async {
     await tester.pumpWidget(const SongSsApp(autoLoadLiveCatalog: false));
     await tester.pump();
@@ -450,10 +515,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('All Music Streaming Sources'), findsOneWidget);
     expect(find.text('Audius'), findsOneWidget);
+    expect(find.text('Deezer (Global Charts)'), findsOneWidget);
     expect(find.text('Jamendo'), findsOneWidget);
-    expect(find.text('Spotify SDK / Web API'), findsOneWidget);
     expect(find.text('Sync All'), findsOneWidget);
-    Navigator.of(tester.element(find.text('All Music Streaming Sources'))).pop();
+    await tester.drag(find.text('Jamendo'), const Offset(0, -350));
+    await tester.pumpAndSettle();
+    expect(find.text('Spotify SDK / Web API'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Spotify SDK / Web API'))).pop();
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Filter'));
@@ -474,6 +542,17 @@ void main() {
     await tester.tap(find.text('Search'));
     await tester.pump();
     expect(find.text('Explore & Search'), findsOneWidget);
+    expect(find.text('TRENDING GLOBAL SEARCHES'), findsOneWidget);
+    expect(find.text('Sync Global'), findsOneWidget);
+
+    // Pasting a YouTube link directly into Search shows zero-key instant play card
+    await tester.enterText(
+      find.byType(TextField).first,
+      'https://music.youtube.com/watch?v=BddP6PYo2gs',
+    );
+    await tester.pump();
+    expect(find.text('YouTube / YT Music Link Detected'), findsOneWidget);
+    expect(find.text('Play Full Song in Song.ss'), findsOneWidget);
 
     await tester.tap(find.text('Radio'));
     await tester.pump();
